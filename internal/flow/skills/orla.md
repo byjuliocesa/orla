@@ -26,9 +26,13 @@ You may be running inside an Orla session right now: `ORLA_RUN` in your environm
 - A permission prompt reaches the owner in Orla, in the browser or with `orla approve`. A request
   nobody answers is denied after 10 minutes. The request says the permission mode its message
   was sent in (`permission_mode`), so an automation can answer the ones of a given mode.
+- A run that Orla's restart cut midway starts again by itself in the same session, with its mode
+  and model, told to go on from where it stopped. Runs typed in a terminal are left alone.
 - A session can start in a worktree of its own: a branch `orla/<name>` in a folder under
   `~/.local/share/orla/worktrees`. Its Changes tab commits, merges back and removes it. Discarded
   work goes to a git stash, never lost.
+- The timeline draws a session's newest 20 messages; "Show earlier" at the top adds 20 more, and a
+  chapter link draws back as far as its message. A long session stays fast to type in.
 - Pictures show in the timeline as thumbnails under the step that made them: one a tool returns
   (a screenshot read with Read), and one a run writes to disk, found in the session's folder
   (three levels down) and in the temporary folder (two), skipping hidden and dependency

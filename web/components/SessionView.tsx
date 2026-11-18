@@ -476,7 +476,7 @@ function useChapters(session: string): [Record<string, string>, (run: string, ti
 }
 
 /** The chapters of a session, in order, to jump to. */
-const PAGE = 40;
+const PAGE = 20;
 
 /** `reveal` draws a run that is not drawn yet and says whether it already was. */
 function ChapterIndex({ chapters, runs, reveal }: { chapters: Record<string, string>; runs: string[]; reveal: (id: string) => boolean }) {

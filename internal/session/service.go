@@ -57,6 +57,8 @@ type Service struct {
 	// approvalsURL is where a run's MCP endpoint lives, followed by the run id. Empty leaves
 	// permission prompts to the CLI's own settings.
 	approvalsURL string
+	// interrupted are the runs the last process left in progress, to be started again.
+	interrupted  []store.Run
 	approvalWait time.Duration
 
 	// media is where pictures from tool results are kept, one folder each, as uploads are;
@@ -128,8 +130,44 @@ func (s *Service) Recover(ctx context.Context) error {
 		if err := s.store.FinishRun(ctx, r.ID, store.RunFailed, time.Now()); err != nil {
 			return err
 		}
+		// A run typed in a terminal belongs to that terminal; a headless one Orla started again.
+		if sess.Terminal == "" {
+			s.interrupted = append(s.interrupted, r)
+		}
 	}
 	return nil
+}
+
+// ResumeInterrupted starts again, in the same sessions, the runs Recover found cut short, with
+// the mode and model they had, asking the agent to go on from where it stopped. Call it once the
+// API is up: a run's approvals go through it.
+func (s *Service) ResumeInterrupted(ctx context.Context) {
+	runs := s.interrupted
+	s.interrupted = nil
+	for _, r := range runs {
+		opts := RunOptions{Prompt: "Orla restarted while this message was running, and it stopped midway. " +
+			"Go on from where it stopped; do not redo what is already done. The message was:\n\n" + r.Prompt}
+		if evs, err := s.store.After(ctx, r.Session, 0, 200_000); err == nil {
+			for _, e := range evs {
+				if e.Run != r.ID || e.Type != events.RunStarted {
+					continue
+				}
+				var d struct {
+					Mode   string `json:"permission_mode"`
+					Model  string `json:"model"`
+					Effort string `json:"effort"`
+				}
+				_ = json.Unmarshal(e.Data, &d)
+				opts.PermissionMode, opts.Model, opts.Effort = d.Mode, d.Model, d.Effort
+				break
+			}
+		}
+		if _, err := s.Start(ctx, r.Session, opts); err != nil {
+			s.log.Warn("could not resume an interrupted run", "run", r.ID, "session", r.Session, "err", err)
+			continue
+		}
+		s.log.Info("resumed a run the restart interrupted", "run", r.ID, "session", r.Session)
+	}
 }
 
 func (s *Service) Create(ctx context.Context, agent, cwd string) (store.Session, error) {
@@ -226,7 +264,7 @@ func (s *Service) Start(ctx context.Context, sessionID string, opts RunOptions) 
 	}
 	s.publish(ctx, sess, run.ID, events.RunStarted, map[string]any{
 		"prompt": opts.Prompt, "cwd": sess.Cwd, "permission_mode": opts.PermissionMode,
-		"resumes": sess.NativeSession,
+		"model": opts.Model, "effort": opts.Effort, "resumes": sess.NativeSession,
 	})
 
 	s.wg.Go(func() {

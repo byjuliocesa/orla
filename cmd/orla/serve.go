@@ -142,6 +142,7 @@ func serve(args []string) error {
 		// What was on when Orla stopped runs again, once the API it talks to is up.
 		time.Sleep(500 * time.Millisecond)
 		server.ResumeAutomations(context.Background(), db, automations, log)
+		sessions.ResumeInterrupted(context.Background())
 	}()
 	go func() {
 		log.Info("listening", "addr", *addr, "data", *dataDir, "token_file", tokenPath(*dataDir))

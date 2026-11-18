@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -226,6 +227,42 @@ func TestRecoverClosesRunsLeftByACrash(t *testing.T) {
 	stored, _ := g.store.After(ctx, sess.ID, 0, 100)
 	if len(stored) != 1 || stored[0].Type != events.RunFinished || stored[0].Run != "run_crashed" {
 		t.Fatalf("events = %+v", stored)
+	}
+}
+
+// A run the restart cut starts again in the same session, with its mode and model, told to go on.
+func TestResumeInterruptedStartsTheRunAgain(t *testing.T) {
+	f := setup(t, &fakeRunner{})
+	ctx := context.Background()
+	sess, _ := f.svc.Create(ctx, "claude", t.TempDir())
+	if _, err := f.svc.Start(ctx, sess.ID, RunOptions{Prompt: "fix the card", PermissionMode: "auto", Model: "opus"}); err != nil {
+		t.Fatal(err)
+	}
+	waitFinished(t, f.bus, sess.ID, 1)
+	// What a restart leaves: a run still marked running.
+	if err := f.store.CreateRun(ctx, store.Run{
+		ID: "run_cut", Session: sess.ID, Prompt: "fix the card", Status: store.RunRunning, Started: time.Now(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	f.svc.publish(ctx, sess, "run_cut", events.RunStarted, map[string]any{"prompt": "fix the card", "permission_mode": "auto", "model": "opus"})
+
+	runner := &fakeRunner{}
+	g := reopen(t, f.path, runner)
+	if err := g.svc.Recover(ctx); err != nil {
+		t.Fatal(err)
+	}
+	g.svc.ResumeInterrupted(ctx)
+	// From the start: the first run, the one the restart cut, and the one started again.
+	waitFinished(t, g.bus, sess.ID, 3)
+	runner.mu.Lock()
+	defer runner.mu.Unlock()
+	if len(runner.specs) != 1 {
+		t.Fatalf("runs started after the restart = %d", len(runner.specs))
+	}
+	spec := runner.specs[0]
+	if spec.PermissionMode != "auto" || spec.Model != "opus" || !strings.Contains(spec.Prompt, "fix the card") || !strings.Contains(spec.Prompt, "Go on from where it stopped") {
+		t.Fatalf("resumed spec = %+v", spec)
 	}
 }
 
