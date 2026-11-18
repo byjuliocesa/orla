@@ -2063,3 +2063,14 @@
     opacity: 1;
   }
 }
+
+/* Older messages of a long session, drawn on request. */
+.show-earlier {
+  align-self: center;
+  margin: 8px auto 16px;
+  color: var(--faint);
+  font-size: 13px;
+}
+.show-earlier:hover {
+  color: var(--text);
+}

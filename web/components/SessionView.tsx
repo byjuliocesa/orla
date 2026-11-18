@@ -51,6 +51,20 @@ export function SessionView({
       }
     : undefined;
   const now = useNow(1000);
+  // A long session draws only its newest messages; older ones come in pages as the reader asks.
+  // Drawing hundreds at once, again on every tick of the clock, froze typing and animations.
+  const [shown, setShown] = useState(PAGE);
+  useEffect(() => setShown(PAGE), [session.id]);
+  const hidden = Math.max(0, timeline.runs.length - shown);
+  const visible = hidden ? timeline.runs.slice(hidden) : timeline.runs;
+  const showEarlier = (upTo?: string) => {
+    const el = feed.current;
+    const from = el ? el.scrollHeight - el.scrollTop : 0;
+    const need = upTo ? timeline.runs.length - timeline.runs.findIndex((r) => r.id === upTo) : 0;
+    setShown((n) => Math.max(n + PAGE, need));
+    // Keep what the reader is looking at in place while the older messages land above it.
+    if (el && !upTo) requestAnimationFrame(() => (el.scrollTop = el.scrollHeight - from));
+  };
   const feed = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
   // Whatever the list knew about when the session opened is history; later steps arrive live.
@@ -316,8 +330,15 @@ export function SessionView({
         )}
         {!loaded && <Loader label="Loading the session" />}
         {loaded && timeline.runs.length === 0 && !session.fork_parent && <p className="loading">No messages yet.</p>}
-        {Object.keys(chapters).length > 1 && <ChapterIndex chapters={chapters} runs={timeline.runs.map((r) => r.id)} />}
-        {timeline.runs.map((r, i) => (
+        {Object.keys(chapters).length > 1 && (
+          <ChapterIndex chapters={chapters} runs={timeline.runs.map((r) => r.id)} reveal={(id) => visible.some((r) => r.id === id) || (showEarlier(id), false)} />
+        )}
+        {hidden > 0 && (
+          <button type="button" className="link show-earlier" onClick={() => showEarlier()}>
+            Show {Math.min(PAGE, hidden)} earlier {Math.min(PAGE, hidden) === 1 ? 'message' : 'messages'} ({hidden} hidden)
+          </button>
+        )}
+        {visible.map((r, i) => (
           <RunBlock
             key={r.id}
             run={r}
@@ -455,7 +476,10 @@ function useChapters(session: string): [Record<string, string>, (run: string, ti
 }
 
 /** The chapters of a session, in order, to jump to. */
-function ChapterIndex({ chapters, runs }: { chapters: Record<string, string>; runs: string[] }) {
+const PAGE = 40;
+
+/** `reveal` draws a run that is not drawn yet and says whether it already was. */
+function ChapterIndex({ chapters, runs, reveal }: { chapters: Record<string, string>; runs: string[]; reveal: (id: string) => boolean }) {
   const list = runs.filter((id) => chapters[id]);
   if (list.length === 0) return null;
   return (
@@ -465,7 +489,11 @@ function ChapterIndex({ chapters, runs }: { chapters: Record<string, string>; ru
           key={id}
           type="button"
           className="chapter-link"
-          onClick={() => document.getElementById(`run-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+          onClick={() => {
+            const go = () => document.getElementById(`run-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            if (reveal(id)) go();
+            else setTimeout(go, 50);
+          }}
         >
           {chapters[id]}
         </button>
