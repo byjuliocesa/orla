@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -143,4 +144,39 @@ func (m *Manager) RemoveKey() error {
 	}
 	m.ShareKey()
 	return errors.Join(errs...)
+}
+
+// AdoptOwnerKey fills an empty key slot with the owner's own SSH key from ~/.ssh when the
+// library already lists that key as a machine's: on a new computer set up with the same key, git
+// reaches the library through ~/.ssh on its own, but the sealed values (environments, MCP
+// headers) open only with the key in this slot, so without this they stay locked.
+func (m *Manager) AdoptOwnerKey(ctx context.Context) {
+	if m.Keys == "" || m.Home == "" {
+		return
+	}
+	if _, err := os.Stat(m.keyPath()); err == nil {
+		return
+	}
+	enrolled, _ := m.machineLines()
+	for _, name := range []string{"id_ed25519", "id_ecdsa", "id_rsa"} {
+		private := filepath.Join(m.Home, ".ssh", name)
+		pub, err := os.ReadFile(private + ".pub")
+		if err != nil {
+			continue
+		}
+		fields := strings.Fields(string(pub))
+		if len(fields) < 2 || !slices.Contains(enrolled, fields[0]+" "+fields[1]) {
+			continue
+		}
+		b, err := os.ReadFile(private)
+		if err != nil {
+			continue
+		}
+		if _, err := m.SetKey(ctx, string(b)); err != nil {
+			m.Log.Warn("the owner's key is the library's, but it cannot be used", "key", private, "err", err)
+			return
+		}
+		m.Log.Info("using the owner's own key for the library, as the library already lists it", "key", private)
+		return
+	}
 }

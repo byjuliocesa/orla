@@ -103,6 +103,8 @@ Library tabs:
   `~/.ssh`, and a `GIT_SSH_COMMAND` the owner set is left alone.
 - MCP keys and environment values travel encrypted with age to every machine's SSH key listed in
   `mcp/machines`. A new machine can read them once a machine that already can syncs.
+  A machine whose `~/.ssh/id_ed25519` (or `id_ecdsa`, `id_rsa`) is already listed there takes
+  that key into the slot on start, when the slot is empty, and opens them at once.
 - On the machine itself they are in the clear where they are used: MCP keys in
   `~/.claude.json`, environment values in the written `.env`. The encryption covers the copy that
   travels.

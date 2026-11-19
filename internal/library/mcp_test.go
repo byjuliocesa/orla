@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -160,5 +162,32 @@ func TestShareKeyHandsTheLibraryKeyToGit(t *testing.T) {
 	}
 	if _, set := os.LookupEnv("GIT_SSH_COMMAND"); set {
 		t.Fatal("the removed key is still shared")
+	}
+}
+
+// A new machine set up with the owner's key in ~/.ssh, which the library already lists, opens the
+// sealed values without the owner putting the key in again; a key the library does not list is
+// left alone.
+func TestAdoptOwnerKeyTheLibraryLists(t *testing.T) {
+	root, home, data := t.TempDir(), t.TempDir(), t.TempDir()
+	ssh := filepath.Join(home, ".ssh")
+	_ = os.MkdirAll(ssh, 0o700)
+	if out, err := exec.Command("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", filepath.Join(ssh, "id_ed25519")).CombinedOutput(); err != nil {
+		t.Fatal(string(out))
+	}
+	m := &Manager{Root: root, Home: home, Keys: filepath.Join(data, "ssh"), Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+
+	m.AdoptOwnerKey(context.Background())
+	if k, _ := m.PublicKey(); k.Public != "" {
+		t.Fatal("took a key the library does not list")
+	}
+
+	pub, _ := os.ReadFile(filepath.Join(ssh, "id_ed25519.pub"))
+	_ = os.MkdirAll(filepath.Dir(m.mcpPath(mcpMachines)), 0o755)
+	_ = os.WriteFile(m.mcpPath(mcpMachines), pub, 0o644)
+	m.AdoptOwnerKey(context.Background())
+	k, _ := m.PublicKey()
+	if !k.Own || !strings.HasPrefix(string(pub), k.Public[:40]) {
+		t.Fatalf("key after adopting = %+v", k)
 	}
 }
