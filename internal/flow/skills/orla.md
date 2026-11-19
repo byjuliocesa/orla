@@ -28,6 +28,10 @@ You may be running inside an Orla session right now: `ORLA_RUN` in your environm
   was sent in (`permission_mode`), so an automation can answer the ones of a given mode.
 - A run that Orla's restart cut midway starts again by itself in the same session, with its mode
   and model, told to go on from where it stopped. Runs typed in a terminal are left alone.
+- WhatsApp (Library › WhatsApp): the agent's own number, linked by a pairing code. Messages from the
+  owner's number run in the session picked there, in auto mode, and its answer goes back; nobody
+  else's do anything. To reach the owner, `POST /v1/whatsapp/send` with `{"text": "..."}` (409
+  when the number is not paired or there is no owner). `GET /v1/whatsapp` says if it is connected.
 - A session can start in a worktree of its own: a branch `orla/<name>` in a folder under
   `~/.local/share/orla/worktrees`. Its Changes tab commits, merges back and removes it. Discarded
   work goes to a git stash, never lost.

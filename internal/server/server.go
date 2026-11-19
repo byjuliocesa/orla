@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"github.com/byjuliocesa/orla/internal/automation"
+	"github.com/byjuliocesa/orla/internal/channel"
 	"github.com/byjuliocesa/orla/internal/library"
 	"log/slog"
 	"net/http"
@@ -46,12 +47,15 @@ type Deps struct {
 	Shelf *library.Manager
 	// Titler names a session from its first prompt; nil leaves sessions unnamed.
 	Titler func(ctx context.Context, prompt string) (string, error)
+	// WhatsApp carries messages between the agent's number and the owner; nil leaves it off.
+	WhatsApp *channel.WhatsApp
 	// UI serves the web client at every path outside the API. Nil serves a note saying the
 	// binary was built without it.
 	UI http.Handler
 }
 
 type Server struct {
+	whatsapp    *channel.WhatsApp
 	automations *automation.Manager
 	shelf       *library.Manager
 	agents      []Agent
@@ -92,7 +96,7 @@ type cachedContext struct {
 func New(d Deps) http.Handler {
 	s := &Server{
 		log: d.Log, terminals: d.Terminals, store: d.Store, bus: d.Bus, sessions: d.Sessions,
-		hookURL: d.HookURL, worktrees: d.Worktrees, uploads: d.Uploads, titler: d.Titler, contexter: d.Contexter, contexts: map[string]cachedContext{}, library: d.Library, libraries: map[string]cachedLibrary{}, automations: d.Automations, shelf: d.Shelf, agents: d.Agents, logins: map[string]*signIn{},
+		hookURL: d.HookURL, worktrees: d.Worktrees, uploads: d.Uploads, titler: d.Titler, contexter: d.Contexter, contexts: map[string]cachedContext{}, library: d.Library, libraries: map[string]cachedLibrary{}, automations: d.Automations, whatsapp: d.WhatsApp, shelf: d.Shelf, agents: d.Agents, logins: map[string]*signIn{},
 	}
 
 	api := http.NewServeMux()
@@ -143,6 +147,11 @@ func New(d Deps) http.Handler {
 	api.HandleFunc("POST /v1/mcp/{name}/check", s.checkMCP)
 	api.HandleFunc("DELETE /v1/mcp/{name}", s.removeMCP)
 	api.HandleFunc("GET /v1/prefs/{key}", s.getPref)
+	api.HandleFunc("GET /v1/whatsapp", s.getWhatsApp)
+	api.HandleFunc("PUT /v1/whatsapp", s.setWhatsApp)
+	api.HandleFunc("POST /v1/whatsapp/pair", s.pairWhatsApp)
+	api.HandleFunc("POST /v1/whatsapp/logout", s.logoutWhatsApp)
+	api.HandleFunc("POST /v1/whatsapp/send", s.sendWhatsApp)
 	api.HandleFunc("PUT /v1/prefs/{key}", s.putPref)
 	api.HandleFunc("GET /v1/files", s.files)
 	api.HandleFunc("POST /v1/sessions/{id}/runs", s.startRun)

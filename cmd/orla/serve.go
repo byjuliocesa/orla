@@ -1,10 +1,13 @@
 package main
 
 import (
+	"encoding/json"
+
 	"context"
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/byjuliocesa/orla/internal/channel"
 	"log/slog"
 	"net"
 	"net/http"
@@ -118,6 +121,26 @@ func serve(args []string) error {
 	// otherwise stay open until the client leaves: Shutdown does not cancel requests.
 	requests, endRequests := context.WithCancel(context.Background())
 	defer endRequests()
+	whatsapp := &channel.WhatsApp{
+		DBPath: filepath.Join(*dataDir, "whatsapp.db"), Bus: bus, Log: log, Busy: session.ErrBusy,
+		Load: func(ctx context.Context) (channel.WhatsAppConfig, error) {
+			var c channel.WhatsAppConfig
+			raw, err := db.Pref(ctx, "whatsapp")
+			if err == nil && raw != nil {
+				err = json.Unmarshal(raw, &c)
+			}
+			return c, err
+		},
+		Save: func(ctx context.Context, c channel.WhatsAppConfig) error {
+			raw, _ := json.Marshal(c)
+			return db.SetPref(ctx, "whatsapp", raw)
+		},
+		// The owner's messages run in auto mode: nobody is at the screen to approve.
+		Start: func(ctx context.Context, sid, prompt string) (string, error) {
+			r, err := sessions.Start(ctx, sid, session.RunOptions{Prompt: prompt, PermissionMode: "auto"})
+			return r.ID, err
+		},
+	}
 	srv := &http.Server{
 		Addr:        *addr,
 		BaseContext: func(net.Listener) context.Context { return requests },
@@ -127,6 +150,7 @@ func serve(args []string) error {
 			Worktrees:   filepath.Join(*dataDir, "worktrees"),
 			Uploads:     filepath.Join(*dataDir, "uploads"),
 			Automations: automations,
+			WhatsApp:    whatsapp,
 			Shelf:       shelf,
 			Agents: []server.Agent{{
 				ID: "claude", Name: "Claude Code", Status: claude.Status,
@@ -138,6 +162,11 @@ func serve(args []string) error {
 	}
 
 	failed := make(chan error, 1)
+	go func() {
+		if err := whatsapp.Open(context.Background()); err != nil {
+			log.Warn("whatsapp", "err", err)
+		}
+	}()
 	go func() {
 		// What was on when Orla stopped runs again, once the API it talks to is up.
 		time.Sleep(500 * time.Millisecond)

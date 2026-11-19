@@ -1,3 +1,4 @@
+import type { WhatsAppStatus } from '@/components/WhatsAppView';
 import type { AgentInfo, EnvLink, EnvList, McpInput, McpList, Automation, AutomationLine, ChangedFile, LibraryStatus, SavedSession, Changes, Flow, FlowStep, MergeState, OrlaEvent, PendingApproval, Repo, Session, TerminalInfo, Worktree } from './types';
 
 /** The browser is not logged in, or its login ended. */
@@ -159,6 +160,11 @@ export const api = {
     call<LibraryStatus>('POST', `/v1/library/${action}`, body),
   saveSession: (session: string) => call<SavedSession>('POST', `/v1/sessions/${session}/save`),
   openSaved: (key: string, cwd: string) => call<Session>('POST', '/v1/library/open', { key, cwd }),
+  whatsapp: () => call<WhatsAppStatus>('GET', '/v1/whatsapp'),
+  setWhatsApp: (c: { owner: string; session: string }) => call<WhatsAppStatus>('PUT', '/v1/whatsapp', c),
+  pairWhatsApp: (phone: string) => call<{ code: string }>('POST', '/v1/whatsapp/pair', { phone }),
+  logoutWhatsApp: () => call<WhatsAppStatus>('POST', '/v1/whatsapp/logout'),
+  sendWhatsApp: (text: string) => call<{ sent: boolean }>('POST', '/v1/whatsapp/send', { text }),
   pref: <T,>(key: string) => call<{ value: T | null }>('GET', `/v1/prefs/${key}`),
   setPref: (key: string, value: unknown) => call<{ value: unknown }>('PUT', `/v1/prefs/${key}`, value),
   skills: (cwd: string) => call<{ skills: { name: string; description?: string; scope: string; tokens: number; flow?: boolean; orla?: boolean }[] }>('GET', `/v1/skills?cwd=${encodeURIComponent(cwd)}`),

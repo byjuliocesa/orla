@@ -1,0 +1,99 @@
+package server
+
+import (
+	"errors"
+	"net/http"
+
+	"github.com/byjuliocesa/orla/internal/channel"
+)
+
+func (s *Server) whatsappOff(w http.ResponseWriter) bool {
+	if s.whatsapp == nil {
+		writeError(w, http.StatusNotFound, "this Orla runs without WhatsApp")
+		return true
+	}
+	return false
+}
+
+func (s *Server) getWhatsApp(w http.ResponseWriter, r *http.Request) {
+	if s.whatsappOff(w) {
+		return
+	}
+	writeJSON(w, http.StatusOK, s.whatsapp.Status(r.Context()))
+}
+
+func (s *Server) setWhatsApp(w http.ResponseWriter, r *http.Request) {
+	if s.whatsappOff(w) {
+		return
+	}
+	var c channel.WhatsAppConfig
+	if !decode(w, r, &c) {
+		return
+	}
+	if c.Session != "" {
+		if _, err := s.store.Session(r.Context(), c.Session); err != nil {
+			writeError(w, http.StatusBadRequest, "no such session")
+			return
+		}
+	}
+	if err := s.whatsapp.Save(r.Context(), c); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, s.whatsapp.Status(r.Context()))
+}
+
+func (s *Server) pairWhatsApp(w http.ResponseWriter, r *http.Request) {
+	if s.whatsappOff(w) {
+		return
+	}
+	var body struct {
+		Phone string `json:"phone"`
+	}
+	if !decode(w, r, &body) {
+		return
+	}
+	code, err := s.whatsapp.Pair(r.Context(), body.Phone)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"code": code})
+}
+
+func (s *Server) logoutWhatsApp(w http.ResponseWriter, r *http.Request) {
+	if s.whatsappOff(w) {
+		return
+	}
+	if err := s.whatsapp.Logout(r.Context()); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, s.whatsapp.Status(r.Context()))
+}
+
+// sendWhatsApp writes to the owner; sessions and automations use it to reach them.
+func (s *Server) sendWhatsApp(w http.ResponseWriter, r *http.Request) {
+	if s.whatsappOff(w) {
+		return
+	}
+	var body struct {
+		Text string `json:"text"`
+	}
+	if !decode(w, r, &body) {
+		return
+	}
+	if body.Text == "" {
+		writeError(w, http.StatusBadRequest, "nothing to send")
+		return
+	}
+	if err := s.whatsapp.Send(r.Context(), body.Text); err != nil {
+		status := http.StatusBadGateway
+		if errors.Is(err, channel.ErrNotPaired) || errors.Is(err, channel.ErrNoOwner) {
+			status = http.StatusConflict
+		}
+		writeError(w, status, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"sent": true})
+}

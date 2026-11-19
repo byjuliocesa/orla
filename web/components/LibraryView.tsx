@@ -5,14 +5,15 @@ import { layout } from '@/lib/flowlayout';
 import type { Flow, Session } from '@/lib/types';
 import { AutomationsView } from './AutomationsView';
 import { ask } from './ConfirmDialog';
-import { Archive, ArrowLeft, Bolt, ChevronRight, Copy, Books, FlowIcon, KeyIcon, PuzzleIcon, Trash } from './Icons';
+import { Archive, ArrowLeft, Bolt, ChevronRight, Copy, Books, FlowIcon, KeyIcon, PuzzleIcon, Send, Trash } from './Icons';
 import { FlowEmpty } from './FlowView';
 import { EnvView } from './EnvView';
 import { McpView } from './McpView';
+import { WhatsAppView } from './WhatsAppView';
 import { SyncChip, SyncView, useLibrary } from './SyncView';
 import { toast } from './Toast';
 
-type Tab = 'skills' | 'flows' | 'automations' | 'mcp' | 'envs';
+type Tab = 'skills' | 'flows' | 'automations' | 'mcp' | 'envs' | 'whatsapp';
 const TAB_KEY = 'orla.library.tab';
 
 /**
@@ -23,7 +24,7 @@ export function LibraryView({ sessions, onBack, openSession }: { sessions: Sessi
   const [tab, setTabState] = useState<Tab>(() => {
     try {
       const t = localStorage.getItem(TAB_KEY);
-      return t === 'flows' || t === 'automations' || t === 'mcp' || t === 'envs' ? t : 'skills';
+      return t === 'flows' || t === 'automations' || t === 'mcp' || t === 'envs' || t === 'whatsapp' ? t : 'skills';
     } catch {
       return 'skills';
     }
@@ -35,7 +36,7 @@ export function LibraryView({ sessions, onBack, openSession }: { sessions: Sessi
     } catch {}
   };
   const [lib, setLib, reloadLib] = useLibrary();
-  const order: Tab[] = ['skills', 'flows', 'automations', 'mcp', 'envs'];
+  const order: Tab[] = ['skills', 'flows', 'automations', 'mcp', 'envs', 'whatsapp'];
   const [from, setFrom] = useState<'left' | 'right'>('left');
   const pick = (t: Tab) => {
     setFrom(order.indexOf(t) >= order.indexOf(tab) ? 'right' : 'left');
@@ -72,6 +73,10 @@ export function LibraryView({ sessions, onBack, openSession }: { sessions: Sessi
               <KeyIcon />
               Environments
             </button>
+            <button className="head-tab" aria-pressed={tab === 'whatsapp'} onClick={() => pick('whatsapp')}>
+              <Send />
+              WhatsApp
+            </button>
           </div>
           {lib && <SyncChip st={lib} setSt={setLib} onConnect={() => pick('skills')} />}
         </div>
@@ -85,6 +90,8 @@ export function LibraryView({ sessions, onBack, openSession }: { sessions: Sessi
           <McpView />
         ) : tab === 'envs' ? (
           <EnvView />
+        ) : tab === 'whatsapp' ? (
+          <WhatsAppView />
         ) : (
           <SyncView st={lib} setSt={setLib} reload={reloadLib} openSession={openSession} />
         )}
