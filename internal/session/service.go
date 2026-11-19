@@ -144,6 +144,17 @@ func (s *Service) Recover(ctx context.Context) error {
 func (s *Service) ResumeInterrupted(ctx context.Context) {
 	runs := s.interrupted
 	s.interrupted = nil
+	if raw, err := s.store.Pref(ctx, interruptedPref); err == nil && raw != nil {
+		var cut []store.Run
+		if json.Unmarshal(raw, &cut) == nil {
+			for _, r := range cut {
+				if !slices.ContainsFunc(runs, func(x store.Run) bool { return x.ID == r.ID }) {
+					runs = append(runs, r)
+				}
+			}
+		}
+		_ = s.store.SetPref(ctx, interruptedPref, json.RawMessage("[]"))
+	}
 	for _, r := range runs {
 		opts := RunOptions{Prompt: "Orla restarted while this message was running, and it stopped midway. " +
 			"Go on from where it stopped; do not redo what is already done. The message was:\n\n" + r.Prompt}
@@ -333,9 +344,26 @@ func (s *Service) Cancel(session string) error {
 
 // Close cancels every run and waits for them to record how they ended.
 func (s *Service) Close() {
+	// Runs a stop cuts end as cancelled, which reads like the owner stopping them: note them
+	// first, so the next start resumes them as it does the ones a crash leaves.
+	ctx := context.Background()
+	if runs, err := s.store.RunningRuns(ctx); err == nil && len(runs) > 0 {
+		var cut []store.Run
+		for _, r := range runs {
+			if sess, err := s.store.Session(ctx, r.Session); err == nil && sess.Terminal == "" {
+				cut = append(cut, r)
+			}
+		}
+		if raw, err := json.Marshal(cut); err == nil {
+			_ = s.store.SetPref(ctx, interruptedPref, raw)
+		}
+	}
 	s.cancel()
 	s.wg.Wait()
 }
+
+// interruptedPref keeps the runs the last stop cut, until the next start resumes them.
+const interruptedPref = "session.interrupted"
 
 func (s *Service) publish(ctx context.Context, sess store.Session, run, typ string, data any) {
 	if typ == events.RunFinished {

@@ -266,6 +266,32 @@ func TestResumeInterruptedStartsTheRunAgain(t *testing.T) {
 	}
 }
 
+// A run the server's stop cuts is started again on the next start, like one a crash leaves.
+func TestResumeAfterAStop(t *testing.T) {
+	started := make(chan struct{}, 1)
+	f := setup(t, &fakeRunner{block: true, started: started})
+	ctx := context.Background()
+	sess, _ := f.svc.Create(ctx, "claude", t.TempDir())
+	if _, err := f.svc.Start(ctx, sess.ID, RunOptions{Prompt: "fix the card", PermissionMode: "auto"}); err != nil {
+		t.Fatal(err)
+	}
+	<-started
+	f.svc.Close()
+
+	runner := &fakeRunner{}
+	g := reopen(t, f.path, runner)
+	if err := g.svc.Recover(ctx); err != nil {
+		t.Fatal(err)
+	}
+	g.svc.ResumeInterrupted(ctx)
+	waitFinished(t, g.bus, sess.ID, 2)
+	runner.mu.Lock()
+	defer runner.mu.Unlock()
+	if len(runner.specs) != 1 || runner.specs[0].PermissionMode != "auto" || !strings.Contains(runner.specs[0].Prompt, "fix the card") {
+		t.Fatalf("resumed = %+v", runner.specs)
+	}
+}
+
 func TestUnknownAgentIsRefused(t *testing.T) {
 	f := setup(t, &fakeRunner{})
 	if _, err := f.svc.Create(context.Background(), "gpt-cli", t.TempDir()); err == nil {
