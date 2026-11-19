@@ -39,3 +39,18 @@ func TestOpenWithoutDevice(t *testing.T) {
 		t.Fatalf("send unpaired = %v", err)
 	}
 }
+
+// A reply answers only a message that arrived; the rest is refused before anything is sent.
+func TestReplyOnlyToAMessageThatArrived(t *testing.T) {
+	w := &WhatsApp{}
+	w.keep(Message{ID: "IN1", Chat: "5571900000000@s.whatsapp.net", Text: "oi"})
+	if got := w.Inbox(); len(got) != 1 || got[0].ID != "IN1" {
+		t.Fatalf("inbox = %+v", got)
+	}
+	if err := w.Reply(context.Background(), "OTHER", "x"); err != ErrNoMessage {
+		t.Fatalf("reply to a message that never came = %v", err)
+	}
+	if err := w.Reply(context.Background(), "IN1", "x"); err != ErrNotPaired {
+		t.Fatalf("reply unpaired = %v", err)
+	}
+}

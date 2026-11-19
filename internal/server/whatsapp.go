@@ -97,3 +97,40 @@ func (s *Server) sendWhatsApp(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"sent": true})
 }
+
+func (s *Server) whatsappInbox(w http.ResponseWriter, r *http.Request) {
+	if s.whatsappOff(w) {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"messages": s.whatsapp.Inbox()})
+}
+
+// replyWhatsApp answers, quoting it, a message someone sent the agent's number.
+func (s *Server) replyWhatsApp(w http.ResponseWriter, r *http.Request) {
+	if s.whatsappOff(w) {
+		return
+	}
+	var body struct {
+		Message string `json:"message"`
+		Text    string `json:"text"`
+	}
+	if !decode(w, r, &body) {
+		return
+	}
+	if body.Text == "" {
+		writeError(w, http.StatusBadRequest, "nothing to send")
+		return
+	}
+	if err := s.whatsapp.Reply(r.Context(), body.Message, body.Text); err != nil {
+		status := http.StatusBadGateway
+		switch {
+		case errors.Is(err, channel.ErrNoMessage):
+			status = http.StatusNotFound
+		case errors.Is(err, channel.ErrNotPaired):
+			status = http.StatusConflict
+		}
+		writeError(w, status, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"sent": true})
+}
