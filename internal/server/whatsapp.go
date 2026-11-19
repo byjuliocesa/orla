@@ -3,6 +3,7 @@ package server
 import (
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/byjuliocesa/orla/internal/channel"
 )
@@ -142,4 +143,31 @@ func (s *Server) replyWhatsApp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"sent": true})
+}
+
+// earlierWhatsApp asks the phone for the messages before a kept one, to answer one that came
+// before Orla kept them.
+func (s *Server) earlierWhatsApp(w http.ResponseWriter, r *http.Request) {
+	if s.whatsappOff(w) {
+		return
+	}
+	var body struct {
+		Message string `json:"message"`
+		// Chat and At name the anchor when Orla never kept it.
+		Chat  string    `json:"chat"`
+		At    time.Time `json:"at"`
+		Count int       `json:"count"`
+	}
+	if !decode(w, r, &body) {
+		return
+	}
+	if err := s.whatsapp.Earlier(r.Context(), body.Message, body.Chat, body.At, body.Count); err != nil {
+		status := http.StatusBadGateway
+		if errors.Is(err, channel.ErrNoMessage) {
+			status = http.StatusNotFound
+		}
+		writeError(w, status, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusAccepted, map[string]bool{"asked": true})
 }

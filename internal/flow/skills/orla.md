@@ -38,6 +38,9 @@ You may be running inside an Orla session right now: `ORLA_RUN` in your environm
   /v1/whatsapp/inbox` lists the kept ones.
   `{"to": "<number>", "text": "..."}` on `/v1/whatsapp/send` writes to a contact saved on the
   agent's phone (403 for anyone else).
+  A message that came before Orla kept them (after a restart) is fetched with `POST
+  /v1/whatsapp/earlier` `{"message": "<a kept id>", "count": 20}`: the phone sends the earlier ones
+  of that chat, kept and listed in the inbox with `"old": true`, ready to be quoted.
 - A session can start in a worktree of its own: a branch `orla/<name>` in a folder under
   `~/.local/share/orla/worktrees`. Its Changes tab commits, merges back and removes it. Discarded
   work goes to a git stash, never lost.

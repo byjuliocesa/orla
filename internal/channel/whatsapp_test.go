@@ -54,3 +54,15 @@ func TestReplyOnlyToAMessageThatArrived(t *testing.T) {
 		t.Fatalf("reply unpaired = %v", err)
 	}
 }
+
+// What is kept survives a restart, with what answering it needs.
+func TestInboxSurvivesARestart(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "whatsapp.db")
+	w := &WhatsApp{DBPath: path}
+	w.keep(Message{ID: "IN1", Chat: "5571900000000@s.whatsapp.net", Text: "oi"})
+	again := &WhatsApp{DBPath: path}
+	again.loadInbox()
+	if got := again.Inbox(); len(got) != 1 || got[0].ID != "IN1" {
+		t.Fatalf("after restart = %+v", got)
+	}
+}

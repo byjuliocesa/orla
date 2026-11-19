@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
 	"regexp"
 	"strings"
 	"sync"
@@ -83,6 +84,7 @@ func (w *WhatsApp) Open(ctx context.Context) error {
 	if err := w.container.Upgrade(ctx); err != nil {
 		return fmt.Errorf("whatsapp store: %w", err)
 	}
+	w.loadInbox()
 	device, err := w.container.GetFirstDevice(ctx)
 	if err != nil {
 		return err
@@ -108,6 +110,22 @@ func (w *WhatsApp) newClient(device *waStore.Device) *whatsmeow.Client {
 			w.setNote("WhatsApp suspended the number for a while")
 		case *waEvents.ClientOutdated:
 			w.setNote("WhatsApp refused this version of the connector; update Orla")
+		case *waEvents.HistorySync:
+			// A history the phone sent: kept so its messages can be answered, never relayed.
+			for _, conv := range e.Data.GetConversations() {
+				chat, err := types.ParseJID(conv.GetID())
+				if err != nil {
+					continue
+				}
+				for _, h := range conv.GetMessages() {
+					if ev, err := c.ParseWebMessage(chat, h.GetMessage()); err == nil {
+						if m, ok := incoming(ev); ok {
+							m.Old = true
+							w.keep(m)
+						}
+					}
+				}
+			}
 		case *waEvents.Message:
 			m, ok := incoming(e)
 			if !ok {
@@ -219,6 +237,9 @@ type Message struct {
 	Name   string    `json:"name,omitempty"`
 	Text   string    `json:"text"`
 	At     time.Time `json:"at"`
+	// Old says it came from a history the phone sent on request, not as news.
+	Old  bool `json:"old,omitempty"`
+	info types.MessageInfo
 }
 
 // incoming keeps direct text messages: not groups, not the agent's own, not reactions.
@@ -227,7 +248,7 @@ func incoming(e *waEvents.Message) (Message, bool) {
 	if info.IsFromMe || info.IsGroup || e.Message == nil || e.Message.GetReactionMessage() != nil {
 		return Message{}, false
 	}
-	m := Message{ID: info.ID, Chat: info.Chat.String(), Sender: info.Sender.String(), Name: info.PushName, At: info.Timestamp}
+	m := Message{ID: info.ID, Chat: info.Chat.String(), Sender: info.Sender.String(), Name: info.PushName, At: info.Timestamp, info: info}
 	switch {
 	case info.Sender.Server == types.DefaultUserServer:
 		m.Phone = info.Sender.User
@@ -247,9 +268,62 @@ func incoming(e *waEvents.Message) (Message, bool) {
 func (w *WhatsApp) keep(m Message) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	for _, x := range w.inbox {
+		if x.ID == m.ID {
+			return
+		}
+	}
 	w.inbox = append(w.inbox, m)
 	if len(w.inbox) > 100 {
 		w.inbox = w.inbox[len(w.inbox)-100:]
+	}
+	w.saveInbox()
+}
+
+// kept is a kept message as written to disk, with what answering it needs.
+type kept struct {
+	Message
+	Info types.MessageInfo `json:"info"`
+}
+
+func (w *WhatsApp) inboxPath() string {
+	if w.DBPath == "" {
+		return ""
+	}
+	return w.DBPath + ".inbox.json"
+}
+
+// saveInbox writes the kept messages beside the device, so a restart does not lose what is
+// still to be answered. Called with mu held.
+func (w *WhatsApp) saveInbox() {
+	path := w.inboxPath()
+	if path == "" {
+		return
+	}
+	out := make([]kept, len(w.inbox))
+	for i, m := range w.inbox {
+		out[i] = kept{Message: m, Info: m.info}
+	}
+	b, _ := json.Marshal(out)
+	if err := os.WriteFile(path+".tmp", b, 0o600); err == nil {
+		_ = os.Rename(path+".tmp", path)
+	}
+}
+
+func (w *WhatsApp) loadInbox() {
+	b, err := os.ReadFile(w.inboxPath())
+	if err != nil {
+		return
+	}
+	var in []kept
+	if json.Unmarshal(b, &in) != nil {
+		return
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for _, k := range in {
+		k.Message.info = k.Info
+		w.inbox = append(w.inbox, k.Message)
 	}
 }
 
@@ -427,5 +501,39 @@ func (w *WhatsApp) SendTo(ctx context.Context, to, text string) error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	_, err = c.SendMessage(ctx, jid, &waE2E.Message{Conversation: proto.String(clip(text))})
+	return err
+}
+
+// Earlier asks the phone for the messages before one in a chat; they arrive as a history in the
+// next seconds and are kept, to be answered by quote like any other. The anchor is a kept
+// message, or one named by id and time when Orla never kept it (it came before a restart).
+func (w *WhatsApp) Earlier(ctx context.Context, id, chat string, at time.Time, count int) error {
+	w.mu.Lock()
+	var info *types.MessageInfo
+	for i := range w.inbox {
+		if w.inbox[i].ID == id {
+			x := w.inbox[i].info
+			info = &x
+		}
+	}
+	c := w.client
+	w.mu.Unlock()
+	if info == nil || info.ID == "" {
+		jid, err := types.ParseJID(chat)
+		if err != nil || chat == "" || id == "" {
+			return ErrNoMessage
+		}
+		if at.IsZero() {
+			at = time.Now()
+		}
+		info = &types.MessageInfo{ID: id, Timestamp: at, MessageSource: types.MessageSource{Chat: jid, Sender: jid}}
+	}
+	if c == nil || c.Store.ID == nil {
+		return ErrNotPaired
+	}
+	if count <= 0 || count > 50 {
+		count = 20
+	}
+	_, err := c.SendPeerMessage(ctx, c.BuildHistorySyncRequest(info, count))
 	return err
 }

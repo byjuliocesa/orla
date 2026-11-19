@@ -154,6 +154,7 @@ func New(d Deps) http.Handler {
 	api.HandleFunc("POST /v1/whatsapp/send", s.sendWhatsApp)
 	api.HandleFunc("GET /v1/whatsapp/inbox", s.whatsappInbox)
 	api.HandleFunc("POST /v1/whatsapp/reply", s.replyWhatsApp)
+	api.HandleFunc("POST /v1/whatsapp/earlier", s.earlierWhatsApp)
 	api.HandleFunc("PUT /v1/prefs/{key}", s.putPref)
 	api.HandleFunc("GET /v1/files", s.files)
 	api.HandleFunc("POST /v1/sessions/{id}/runs", s.startRun)
