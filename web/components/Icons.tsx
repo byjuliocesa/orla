@@ -132,6 +132,16 @@ export const ArrowLeft = () => (
     <path d="M7 3.5 2.5 8 7 12.5M3 8h10.5" />
   </Icon>
 );
+/** A speech bubble: a chat channel, such as WhatsApp. Its dots stir on hover. */
+export const ChatIcon = () => (
+  <Icon className="icon i-chat">
+    <path d="M3 12.5V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H5.5L3 12.5Z" />
+    <path className="i-dot" d="M6 7h.01" />
+    <path className="i-dot" d="M8 7h.01" />
+    <path className="i-dot" d="M10 7h.01" />
+  </Icon>
+);
+
 export const Send = () => (
   <Icon>
     <path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" />

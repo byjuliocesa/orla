@@ -5,7 +5,7 @@ import { layout } from '@/lib/flowlayout';
 import type { Flow, Session } from '@/lib/types';
 import { AutomationsView } from './AutomationsView';
 import { ask } from './ConfirmDialog';
-import { Archive, ArrowLeft, Bolt, ChevronRight, Copy, Books, FlowIcon, KeyIcon, PuzzleIcon, Send, Trash } from './Icons';
+import { Archive, ArrowLeft, Bolt, ChevronRight, Copy, Books, FlowIcon, KeyIcon, PuzzleIcon, ChatIcon, Trash } from './Icons';
 import { FlowEmpty } from './FlowView';
 import { EnvView } from './EnvView';
 import { McpView } from './McpView';
@@ -73,8 +73,8 @@ export function LibraryView({ sessions, onBack, openSession }: { sessions: Sessi
               <KeyIcon />
               Environments
             </button>
-            <button className="head-tab" aria-pressed={tab === 'whatsapp'} onClick={() => pick('whatsapp')}>
-              <Send />
+            <button className="head-tab" data-icon="chat" aria-pressed={tab === 'whatsapp'} onClick={() => pick('whatsapp')}>
+              <ChatIcon />
               WhatsApp
             </button>
           </div>
