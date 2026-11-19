@@ -403,3 +403,29 @@ func clip(s string) string {
 	}
 	return s
 }
+
+// ErrNotAContact is returned when a message is addressed to someone not saved on the agent's phone.
+var ErrNotAContact = errors.New("that number is not a contact saved on the agent's phone")
+
+// SendTo writes text to a contact saved on the agent's phone, such as a service that sends it
+// notices. A number nobody saved there is refused: the agent does not write to strangers.
+func (w *WhatsApp) SendTo(ctx context.Context, to, text string) error {
+	w.mu.Lock()
+	c := w.client
+	w.mu.Unlock()
+	if c == nil || c.Store.ID == nil {
+		return ErrNotPaired
+	}
+	jid := types.NewJID(digits(to), types.DefaultUserServer)
+	contact, err := c.Store.Contacts.GetContact(ctx, jid)
+	if err != nil {
+		return err
+	}
+	if !contact.Found || (contact.FullName == "" && contact.FirstName == "" && contact.BusinessName == "") {
+		return ErrNotAContact
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	_, err = c.SendMessage(ctx, jid, &waE2E.Message{Conversation: proto.String(clip(text))})
+	return err
+}

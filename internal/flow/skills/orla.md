@@ -36,6 +36,8 @@ You may be running inside an Orla session right now: `ORLA_RUN` in your environm
   one with `POST /v1/whatsapp/reply` `{"message": "<id>", "text": "..."}`, which quotes it (services
   that send notices, like a work tracker's bot, match the answer by the quote). `GET
   /v1/whatsapp/inbox` lists the kept ones.
+  `{"to": "<number>", "text": "..."}` on `/v1/whatsapp/send` writes to a contact saved on the
+  agent's phone (403 for anyone else).
 - A session can start in a worktree of its own: a branch `orla/<name>` in a folder under
   `~/.local/share/orla/worktrees`. Its Changes tab commits, merges back and removes it. Discarded
   work goes to a git stash, never lost.

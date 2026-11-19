@@ -79,6 +79,8 @@ func (s *Server) sendWhatsApp(w http.ResponseWriter, r *http.Request) {
 	}
 	var body struct {
 		Text string `json:"text"`
+		// To is a contact saved on the agent's phone; empty writes to the owner.
+		To string `json:"to"`
 	}
 	if !decode(w, r, &body) {
 		return
@@ -87,10 +89,17 @@ func (s *Server) sendWhatsApp(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "nothing to send")
 		return
 	}
-	if err := s.whatsapp.Send(r.Context(), body.Text); err != nil {
+	send := func() error { return s.whatsapp.Send(r.Context(), body.Text) }
+	if body.To != "" {
+		send = func() error { return s.whatsapp.SendTo(r.Context(), body.To, body.Text) }
+	}
+	if err := send(); err != nil {
 		status := http.StatusBadGateway
-		if errors.Is(err, channel.ErrNotPaired) || errors.Is(err, channel.ErrNoOwner) {
+		switch {
+		case errors.Is(err, channel.ErrNotPaired) || errors.Is(err, channel.ErrNoOwner):
 			status = http.StatusConflict
+		case errors.Is(err, channel.ErrNotAContact):
+			status = http.StatusForbidden
 		}
 		writeError(w, status, err.Error())
 		return
