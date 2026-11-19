@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"io/fs"
 	"mime"
@@ -21,6 +22,9 @@ import (
 type scan struct {
 	since time.Time
 	seen  map[string]bool
+	// said is what the run's tool calls asked for, to tell its own pictures from files other
+	// programs wrote in the same folders meanwhile.
+	said strings.Builder
 }
 
 const (
@@ -54,7 +58,8 @@ func (s *Service) withImages(run, cwd string, data any) any {
 			}
 		}
 	}
-	for _, path := range s.newImages(run, cwd) {
+	said, _ := json.Marshal(m["output"])
+	for _, path := range s.newImages(run, cwd, string(said)) {
 		b, err := os.ReadFile(path)
 		if err != nil {
 			continue
@@ -96,9 +101,10 @@ func (s *Service) keepImage(name, mediaType string, b []byte) map[string]any {
 }
 
 // newImages are the pictures written since the run's last look, in its folder (three levels
-// down) and in the temporary folder (two), where scripts save screenshots. Hidden and
-// dependency folders are skipped.
-func (s *Service) newImages(run, cwd string) []string {
+// down) and in the temporary folder (two), where scripts save screenshots, and named by one of
+// the run's tool calls or by this result: a picture nothing in the run mentions was written by
+// another program. Hidden and dependency folders are skipped.
+func (s *Service) newImages(run, cwd, output string) []string {
 	s.mu.Lock()
 	sc := s.scans[run]
 	s.mu.Unlock()
@@ -106,6 +112,9 @@ func (s *Service) newImages(run, cwd string) []string {
 		return nil
 	}
 	now := time.Now()
+	s.mu.Lock()
+	said := sc.said.String()
+	s.mu.Unlock()
 	var found []string
 	look := func(root string, depth int) {
 		if root == "" {
@@ -126,7 +135,7 @@ func (s *Service) newImages(run, cwd string) []string {
 				}
 				return nil
 			}
-			if imageExt[strings.ToLower(filepath.Ext(p))] == "" || sc.seen[p] {
+			if imageExt[strings.ToLower(filepath.Ext(p))] == "" || sc.seen[p] || !mentions(said, output, p, cwd) {
 				return nil
 			}
 			info, err := d.Info()
@@ -146,4 +155,34 @@ func (s *Service) newImages(run, cwd string) []string {
 	sc.since = now
 	s.mu.Unlock()
 	return found
+}
+
+// mentions says whether the run named the picture: its file name, or its folder, written whole
+// or from the session's folder, as a screenshot script's output directory is. The session's own
+// folder and the temporary one are named by nearly every command, so they do not count.
+func mentions(said, output, path, cwd string) bool {
+	text := said + "\n" + output
+	if strings.Contains(text, filepath.Base(path)) {
+		return true
+	}
+	dir := filepath.Dir(path)
+	if dir == filepath.Clean(cwd) || dir == filepath.Clean(os.TempDir()) {
+		return false
+	}
+	if strings.Contains(text, dir) {
+		return true
+	}
+	rel, err := filepath.Rel(cwd, dir)
+	return err == nil && !strings.HasPrefix(rel, "..") && strings.Contains(text, rel+string(filepath.Separator))
+}
+
+// noteCall keeps what a tool call asked, for newImages.
+func (s *Service) noteCall(run string, data any) {
+	b, _ := json.Marshal(data)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if sc := s.scans[run]; sc != nil && sc.said.Len() < 256<<10 {
+		sc.said.Write(b)
+		sc.said.WriteByte('\n')
+	}
 }

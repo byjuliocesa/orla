@@ -374,6 +374,8 @@ func (s *Service) publish(ctx context.Context, sess store.Session, run, typ stri
 		s.mu.Lock()
 		delete(s.scans, run)
 		s.mu.Unlock()
+	case events.ToolCall:
+		s.noteCall(run, data)
 	case events.ToolResult:
 		s.mu.Lock()
 		if w := s.watchers[sess.ID]; w != nil {

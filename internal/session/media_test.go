@@ -23,6 +23,10 @@ func TestStepShowsPicturesTheRunWrote(t *testing.T) {
 	_ = os.MkdirAll(filepath.Join(cwd, "node_modules", "x"), 0o755)
 	_ = os.WriteFile(filepath.Join(cwd, "node_modules", "x", "icon.png"), []byte("png"), 0o644)
 
+	// Another program saving a photo in the same folder meanwhile: the run never named it.
+	_ = os.WriteFile(filepath.Join(cwd, "camera.jpg"), []byte("jpg"), 0o644)
+	s.noteCall("run", map[string]any{"command": "node shoot.js --out shots/"})
+
 	out := s.withImages("run", cwd, map[string]any{"call_id": "c1", "ok": true})
 	imgs, _ := out.(map[string]any)["images"].([]map[string]any)
 	if len(imgs) != 1 || imgs[0]["name"] != "home.png" {
