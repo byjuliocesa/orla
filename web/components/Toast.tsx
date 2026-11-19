@@ -71,6 +71,16 @@ export function Toaster({ name = 'orla.log' }: { name?: string }) {
     return () => removeEventListener('keydown', onKey);
   }, [last, clear]);
 
+  // A modal dialog sits in the browser's top layer, above any z-index: a toast raised there too,
+  // after the dialog, shows over it instead of behind its backdrop.
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = box.current;
+    if (!last || !el || typeof el.showPopover !== 'function') return;
+    if (el.matches(':popover-open')) el.hidePopover();
+    el.showPopover();
+  }, [last]);
+
   const hold = () => countdown.current?.pause();
   const release = (e: React.FocusEvent | React.MouseEvent) => {
     const box = e.currentTarget as HTMLElement;
@@ -79,7 +89,7 @@ export function Toaster({ name = 'orla.log' }: { name?: string }) {
   };
 
   return (
-    <div className="toaster">
+    <div className="toaster" ref={box} popover="manual">
       {last && (
         <div
           className="toast"

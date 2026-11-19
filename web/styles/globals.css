@@ -3079,3 +3079,18 @@ body[data-resizing] iframe {
     animation: none;
   }
 }
+
+/* The toaster is a popover so it can rise above a modal dialog; undo the popover's own box. */
+.toaster[popover] {
+  top: auto;
+  left: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  overflow: visible;
+  color: inherit;
+}
+.toaster[popover]:not(:popover-open) {
+  display: none;
+}
