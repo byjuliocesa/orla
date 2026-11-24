@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Arrival } from '@/components/Arrival';
 import { HomePage, ApprovalsPage } from '@/components/Pages';
+import { SettingsView } from '@/components/SettingsView';
 import { LibraryView } from '@/components/LibraryView';
 import { NewChat } from '@/components/NewChat';
 import { agentReady } from '@/components/AgentStep';
@@ -179,6 +180,9 @@ export default function Panel() {
           }}
         />
       );
+      break;
+    case 'settings':
+      main = <SettingsView onBack={() => (route.session ? go({ view: 'session', session: route.session }) : home())} />;
       break;
     case 'new':
       main = (

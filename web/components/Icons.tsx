@@ -228,10 +228,10 @@ export const Bookmark = () => (
   </Icon>
 );
 export const Settings = () => (
-  <Icon>
+  <Icon className="icon i-sliders">
     <path d="M2.5 4.5h6M11.5 4.5h2M2.5 11.5h2M7.5 11.5h6" />
-    <circle cx="10" cy="4.5" r="1.5" />
-    <circle cx="6" cy="11.5" r="1.5" />
+    <circle className="i-knob-a" cx="10" cy="4.5" r="1.5" />
+    <circle className="i-knob-b" cx="6" cy="11.5" r="1.5" />
   </Icon>
 );
 export const Gauge = () => (

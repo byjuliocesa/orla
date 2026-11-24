@@ -44,6 +44,8 @@ You may be running inside an Orla session right now: `ORLA_RUN` in your environm
 - A session can start in a worktree of its own: a branch `orla/<name>` in a folder under
   `~/.local/share/orla/worktrees`. Its Changes tab commits, merges back and removes it. Discarded
   work goes to a git stash, never lost.
+- Settings (sidebar) picks the theme: night blue (default), black or white, for every screen and
+  the login, kept in this browser (`orla-theme` in localStorage).
 - The timeline draws a session's newest 20 messages; "Show earlier" at the top adds 20 more, and a
   chapter link draws back as far as its message. A long session stays fast to type in.
 - Pictures show in the timeline as thumbnails under the step that made them: one a tool returns

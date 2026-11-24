@@ -3,12 +3,13 @@
    and output. Blue is the action, amber is what waits on the owner, red is failure or denial,
    green is success; nothing else is coloured. */
 
-:root {
+:root,
+[data-theme='blue'] {
   /* The notes log (Toast), terminal-like on every screen; the login retints it per theme. */
   --lilex: 'Lilex', var(--mono);
   --toast-ground: #071014;
   --toast-head: #0c181e;
-  --toast-hover: rgba(255, 255, 255, 0.07);
+  --toast-hover: rgba(var(--ink), 0.07);
   --toast-edge: #243a44;
   --toast-text: #dde8eb;
   --toast-dim: #94a8af;
@@ -56,6 +57,104 @@
   --sea: #2b8db3; /* the logo's water, used nowhere else */
   --sea-crest: 212, 232, 239; /* the sea of characters, as r, g, b for the canvas */
   --sea-body: 108, 160, 182;
+
+  --ink: 255, 255, 255; /* light overlays on a dark ground, as r, g, b */
+  --scroll: #24363e;
+  --rail: #060d11; /* the folded sidebar, a step below the page */
+  --fail-hover: #3a181b;
+  --term-ground: #050c10; /* the terminal's own ground, a step below the page */
+  --code-keyword: #c792ea;
+  --code-string: #a8d991;
+  --code-number: #f6a26b;
+  --code-function: #82aaff;
+  --code-type: #ffcb6b;
+  --code-attr: #89ddff;
+  --code-tag: #f07178;
+  --code-subst: #dbe7ea;
+  --code-comment: #6f8790;
+}
+
+/* Black: the same layout in neutral greys, blue kept for action and focus. */
+[data-theme='black'] {
+  color-scheme: dark;
+  --bg: #0a0a0a;
+  --panel: #111111;
+  --raise: #181818;
+  --hover: #1f1f1f;
+  --press: #272727;
+  --edge: #5c5c5c;
+  --edge-hover: #7a7a7a;
+  --text: #e8e8e8;
+  --dim: #a8a8a8;
+  --faint: #929292; /* 4.5:1 on --press */
+  --selected: #19222e;
+  --output-text: #c9c9c9;
+  --toast-ground: #0d0d0d;
+  --toast-head: #151515;
+  --toast-edge: #2e2e2e;
+  --toast-text: #e8e8e8;
+  --toast-dim: #a3a3a3;
+  --sea-crest: 232, 232, 232;
+  --sea-body: 150, 150, 150;
+  --scroll: #333333;
+  --rail: #050505;
+  --fail-hover: #36181a;
+  --term-ground: #050505;
+}
+
+/* White: dark text on a light ground, for daylight. Every colour keeps 4.5:1 against the grounds
+   it sits on. */
+[data-theme='white'] {
+  color-scheme: light;
+  --bg: #f2f4f5;
+  --panel: #ffffff;
+  --raise: #eaeef0;
+  --hover: #e1e7ea;
+  --press: #d6dee2;
+  --edge: #7f8f97;
+  --edge-hover: #5f6f77;
+  --text: #111a1f;
+  --dim: #46545b;
+  --faint: #56656c; /* 4.5:1 on --press */
+  --accent: #1d4fd0;
+  --accent-fill: #2563eb;
+  --accent-hover: #1d4fd0;
+  --selected: #dce7fb;
+  --wait: #b86e00;
+  --wait-ground: #fff1d6;
+  --wait-text: #6b4300;
+  --fail: #c62828;
+  --fail-text: #b3261e;
+  --fail-ground: #fde8e7;
+  --ok: #1e8e4f;
+  --output-text: #2c3a40;
+  --diff-add: #1b7a43;
+  --diff-add-ground: rgba(30, 142, 79, 0.1);
+  --diff-del-ground: rgba(198, 40, 40, 0.08);
+  --toast-ground: #ffffff;
+  --toast-head: #f2f4f5;
+  --toast-hover: rgba(0, 0, 0, 0.06);
+  --toast-edge: #d3dadd;
+  --toast-text: #111a1f;
+  --toast-dim: #4f5d64;
+  --toast-fail: #b3261e;
+  --sea: #2b8db3;
+  --sea-crest: 17, 26, 31;
+  --sea-body: 80, 106, 120;
+  --ink: 17, 26, 31;
+  --scroll: #c3ccd0;
+  --rail: #e8ecee;
+  --fail-hover: #fbd5d3;
+  --term-ground: #e8ecee;
+  --code-keyword: #7c3aad;
+  --code-string: #2f7a1f;
+  --code-number: #b4530f;
+  --code-function: #1d4fd0;
+  --code-type: #8a5a00;
+  --code-attr: #0b6f8a;
+  --code-tag: #b3261e;
+  --code-subst: #111a1f;
+  --code-comment: #5f6e75;
 }
 
 *,
@@ -128,7 +227,7 @@ textarea {
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: #24363e transparent;
+  scrollbar-color: var(--scroll) transparent;
 }
 
 *::-webkit-scrollbar {
@@ -137,7 +236,7 @@ textarea {
 }
 
 *::-webkit-scrollbar-thumb {
-  background: #24363e;
+  background: var(--scroll);
   border-radius: 10px;
   border: 3px solid transparent;
   background-clip: padding-box;
@@ -204,7 +303,7 @@ textarea {
 }
 
 .btn-danger:hover:not(:disabled) {
-  background: #3a181b;
+  background: var(--fail-hover);
 }
 
 .btn-sm {
@@ -755,7 +854,7 @@ button:has(.i-lid):is(:hover, :focus-visible):not(:disabled) svg {
 
   /* A step below the page, like the terminal's ground, so the rail reads as its own strip. */
   .app[data-side='rail'] .side {
-    background: #060d11;
+    background: var(--rail);
     box-shadow: inset -1px 0 0 rgba(var(--sea-crest), 0.06);
   }
 
@@ -1753,7 +1852,7 @@ kbd {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  background: #050c10;
+  background: var(--term-ground);
 }
 
 .dock-tabs {
@@ -1782,7 +1881,7 @@ kbd {
 }
 
 .tab[aria-selected='true'] {
-  background: #050c10;
+  background: var(--term-ground);
   color: var(--text);
 }
 
@@ -1863,7 +1962,7 @@ kbd {
 }
 
 .xterm-viewport {
-  scrollbar-color: #24363e transparent;
+  scrollbar-color: var(--scroll) transparent;
 }
 
 /* ---------- Login: "Maré noturna". Lilex throughout, a night sea under the form ---------- */
@@ -2063,8 +2162,8 @@ kbd {
   --toast-head: #f2f4f5;
   --toast-hover: rgba(0, 0, 0, 0.06);
   --toast-edge: #d3dadd;
-  --field: rgba(255, 255, 255, 0.9);
-  --badge-ground: rgba(255, 255, 255, 0.85);
+  --field: rgba(var(--ink), 0.9);
+  --badge-ground: rgba(var(--ink), 0.85);
   --badge-edge: #cfd7da;
   color-scheme: light;
 }
@@ -3025,7 +3124,7 @@ body[data-resizing] iframe {
   margin-bottom: 8px;
   padding: 0 16px;
   border-radius: 10px;
-  background: #050c10;
+  background: var(--term-ground);
   box-shadow: inset 0 0 0 1px rgba(var(--sea-crest), 0.08);
   font-family: var(--mono);
   font-size: 13px;
@@ -3093,4 +3192,22 @@ body[data-resizing] iframe {
 }
 .toaster[popover]:not(:popover-open) {
   display: none;
+}
+
+/* Settings in the sidebar: its knobs slide past each other when pointed at. */
+.side-settings .i-knob-a,
+.side-settings .i-knob-b {
+  transition: transform 260ms var(--ease-out);
+}
+.side-settings:hover .i-knob-a {
+  transform: translateX(-2px);
+}
+.side-settings:hover .i-knob-b {
+  transform: translateX(2px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .side-settings .i-knob-a,
+  .side-settings .i-knob-b {
+    transition: none;
+  }
 }

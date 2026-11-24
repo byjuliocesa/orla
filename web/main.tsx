@@ -7,6 +7,10 @@ import './styles/globals.css';
 import Login from './pages/Login';
 import NotFound from './pages/NotFound';
 import Panel from './pages/Panel';
+import { applyTheme, readTheme } from './lib/theme';
+
+// Before the first paint, so the page never flashes the other ground.
+applyTheme(readTheme());
 
 // One bundle for every page: the build copies index.html to login/index.html and 404.html, and
 // the path picks the page. The login hands over to the panel without a reload (see Arrival).

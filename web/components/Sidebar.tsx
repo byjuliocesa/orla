@@ -5,7 +5,7 @@ import type { Route } from '@/lib/route';
 import type { Session } from '@/lib/types';
 import { ask, ConfirmDialog } from './ConfirmDialog';
 import { toast } from './Toast';
-import { LogOut, PanelLeft, Pin, Plus, Books } from './Icons';
+import { LogOut, PanelLeft, Pin, Plus, Books, Settings } from './Icons';
 import { Lockup } from './Logo';
 import { SessionMenu, type SessionAction } from './SessionMenu';
 import { Tooltip } from './Tooltip';
@@ -218,6 +218,12 @@ export function Sidebar({
       </div>
 
       <div className="side-foot">
+        <Tooltip label="Settings" off={!rail}>
+          <button className="nav-item side-settings" aria-current={route.view === 'settings' ? 'page' : undefined} onClick={() => go({ view: 'settings' })}>
+            <Settings />
+            <span className="label">Settings</span>
+          </button>
+        </Tooltip>
         <Tooltip label="Library" off={!rail}>
           <button className="nav-item side-library" aria-current={route.view === 'library' ? 'page' : undefined} onClick={() => go({ view: 'library' })}>
             <Books />
