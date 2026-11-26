@@ -308,7 +308,7 @@ func (s *Service) Start(ctx context.Context, sessionID string, opts RunOptions) 
 			resume, fork, resumeAt = sess.ForkOf, true, sess.ForkAt
 		}
 		spec := cli.Spec{
-			Run: run.ID, Cwd: sess.Cwd, Prompt: opts.Prompt, Resume: resume, Fork: fork,
+			Run: run.ID, Session: sess.ID, Cwd: sess.Cwd, Prompt: opts.Prompt, Resume: resume, Fork: fork,
 			ResumeAt:       resumeAt,
 			Settings:       cli.SkillSettings(Off(sess)),
 			System:         System(opts.Prompt) + Always(userHome(), sess.Cwd, sess.SkillsAlways),

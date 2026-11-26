@@ -31,9 +31,12 @@ const runEnv = "ORLA_RUN"
 // Spec is one headless run of a CLI.
 type Spec struct {
 	// Run is Orla's run id, set in the CLI's environment as ORLA_RUN.
-	Run    string
-	Cwd    string
-	Prompt string
+	Run string
+	// Session is the Orla session the run belongs to, set as ORLA_SESSION: what the agent names
+	// when it writes to the owner, so a reply finds its way back.
+	Session string
+	Cwd     string
+	Prompt  string
 	// Resume is the CLI's session id from an earlier run; empty starts a new conversation.
 	Resume string
 	// Fork resumes under a new id, leaving the resumed conversation as it was.
@@ -131,7 +134,7 @@ func (c Claude) Run(ctx context.Context, spec Spec, emit func(Out), native func(
 	cmd := exec.Command(path, c.args(spec)...)
 	cmd.Dir = spec.Cwd
 	cmd.SysProcAttr = sysProcAttr()
-	cmd.Env = append(headlessEnv(), runEnv+"="+spec.Run)
+	cmd.Env = append(headlessEnv(), runEnv+"="+spec.Run, "ORLA_SESSION="+spec.Session)
 	var stderr bytes.Buffer
 	cmd.Stderr = &limitedWriter{w: &stderr, n: 64 << 10}
 	stdout, err := cmd.StdoutPipe()

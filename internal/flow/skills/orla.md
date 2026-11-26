@@ -30,8 +30,11 @@ You may be running inside an Orla session right now: `ORLA_RUN` in your environm
   and model, told to go on from where it stopped. Runs typed in a terminal are left alone.
 - WhatsApp (Library › WhatsApp): the agent's own number, linked by a pairing code. Messages from the
   owner's number run in the session picked there, in auto mode, and its answer goes back; nobody
-  else's do anything. To reach the owner, `POST /v1/whatsapp/send` with `{"text": "..."}` (409
-  when the number is not paired or there is no owner). `GET /v1/whatsapp` says if it is connected.
+  else's do anything. To reach the owner, `POST /v1/whatsapp/send` with
+  `{"text": "...", "session": "$ORLA_SESSION"}` (409 when the number is not paired or there is
+  no owner). Every run has its session id in `ORLA_SESSION`; naming it makes the owner's reply
+  that quotes the message run in that session, with the quoted text, and its answer go back.
+  An owner's message that quotes nothing a session wrote runs in the session picked there. `GET /v1/whatsapp` says if it is connected.
   WhatsApp runs keep the model and effort the session last ran with.
   Messages from anyone else are kept and reach, as news and not orders, the session picked under
   "Session other people's messages go to" (the owner's one when unset): it may answer

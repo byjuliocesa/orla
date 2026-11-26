@@ -85,6 +85,9 @@ func (s *Server) sendWhatsApp(w http.ResponseWriter, r *http.Request) {
 		Text string `json:"text"`
 		// To is a contact saved on the agent's phone; empty writes to the owner.
 		To string `json:"to"`
+		// Session is the one writing (ORLA_SESSION in a run): the owner's reply quoting this
+		// message goes back to it.
+		Session string `json:"session"`
 	}
 	if !decode(w, r, &body) {
 		return
@@ -93,7 +96,10 @@ func (s *Server) sendWhatsApp(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "nothing to send")
 		return
 	}
-	send := func() error { return s.whatsapp.Send(r.Context(), body.Text) }
+	if body.Session == "" {
+		body.Session = r.Header.Get("X-Orla-Session")
+	}
+	send := func() error { return s.whatsapp.SendFrom(r.Context(), body.Session, body.Text) }
 	if body.To != "" {
 		send = func() error { return s.whatsapp.SendTo(r.Context(), body.To, body.Text) }
 	}

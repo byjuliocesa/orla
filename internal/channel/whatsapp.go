@@ -75,6 +75,10 @@ type WhatsApp struct {
 	client    *whatsmeow.Client
 	note      string
 	inbox     []Message
+	// sent maps the id of each message written to the owner to the session that wrote it, so the
+	// owner's reply quoting it goes back to that session.
+	sent    map[string]string
+	sentIDs []string
 }
 
 // Open loads the stored device and connects it, if one is paired.
@@ -88,6 +92,7 @@ func (w *WhatsApp) Open(ctx context.Context) error {
 		return fmt.Errorf("whatsapp store: %w", err)
 	}
 	w.loadInbox()
+	w.loadSent()
 	device, err := w.container.GetFirstDevice(ctx)
 	if err != nil {
 		return err
@@ -136,7 +141,7 @@ func (w *WhatsApp) newClient(device *waStore.Device) *whatsmeow.Client {
 			}
 			cfg, _ := w.Load(context.Background())
 			if cfg.Owner != "" && SamePhone(m.Phone, cfg.Owner) {
-				go w.answer(context.Background(), m.Text)
+				go w.answer(context.Background(), m)
 			} else {
 				w.keep(m)
 				go w.relay(context.Background(), m)
@@ -202,7 +207,11 @@ func (w *WhatsApp) Logout(ctx context.Context) error {
 }
 
 // Send writes text to the owner.
-func (w *WhatsApp) Send(ctx context.Context, text string) error {
+func (w *WhatsApp) Send(ctx context.Context, text string) error { return w.SendFrom(ctx, "", text) }
+
+// SendFrom writes text to the owner on behalf of a session, which then hears the owner's replies
+// that quote it. An empty session is Orla itself.
+func (w *WhatsApp) SendFrom(ctx context.Context, session, text string) error {
 	cfg, err := w.Load(ctx)
 	if err != nil {
 		return err
@@ -227,8 +236,68 @@ func (w *WhatsApp) Send(ctx context.Context, text string) error {
 	if len(found) == 0 || !found[0].IsIn {
 		return errors.New("the owner's number is not on WhatsApp")
 	}
-	_, err = c.SendMessage(ctx, found[0].JID, &waE2E.Message{Conversation: proto.String(clip(text))})
+	res, err := c.SendMessage(ctx, found[0].JID, &waE2E.Message{Conversation: proto.String(clip(text))})
+	if err == nil && session != "" {
+		w.remember(res.ID, session)
+	}
 	return err
+}
+
+// remember notes which session wrote a message, keeping the latest 500.
+func (w *WhatsApp) remember(id, session string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.sent == nil {
+		w.sent = map[string]string{}
+	}
+	w.sent[id] = session
+	order := append(w.sentIDs, id)
+	if len(order) > 500 {
+		for _, old := range order[:len(order)-500] {
+			delete(w.sent, old)
+		}
+		order = order[len(order)-500:]
+	}
+	w.sentIDs = order
+	if path := w.sentPath(); path != "" {
+		b, _ := json.Marshal(sentFile{IDs: order, Session: w.sent})
+		if os.WriteFile(path+".tmp", b, 0o600) == nil {
+			_ = os.Rename(path+".tmp", path)
+		}
+	}
+}
+
+// SessionOf says which session wrote the owner a message, empty when none did.
+func (w *WhatsApp) SessionOf(id string) string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.sent[id]
+}
+
+type sentFile struct {
+	IDs     []string          `json:"ids"`
+	Session map[string]string `json:"session"`
+}
+
+func (w *WhatsApp) sentPath() string {
+	if w.DBPath == "" {
+		return ""
+	}
+	return w.DBPath + ".sent.json"
+}
+
+func (w *WhatsApp) loadSent() {
+	b, err := os.ReadFile(w.sentPath())
+	if err != nil {
+		return
+	}
+	var f sentFile
+	if json.Unmarshal(b, &f) != nil {
+		return
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.sent, w.sentIDs = f.Session, f.IDs
 }
 
 // Message is a direct text message someone sent the agent's number.
@@ -241,8 +310,11 @@ type Message struct {
 	Text   string    `json:"text"`
 	At     time.Time `json:"at"`
 	// Old says it came from a history the phone sent on request, not as news.
-	Old  bool `json:"old,omitempty"`
-	info types.MessageInfo
+	Old bool `json:"old,omitempty"`
+	// Quoted is the id and text of the message this one replies to, when it quotes one.
+	Quoted     string `json:"quoted,omitempty"`
+	QuotedText string `json:"quoted_text,omitempty"`
+	info       types.MessageInfo
 }
 
 // incoming keeps direct text messages: not groups, not the agent's own, not reactions.
@@ -261,6 +333,14 @@ func incoming(e *waEvents.Message) (Message, bool) {
 	m.Text = e.Message.GetConversation()
 	if x := e.Message.GetExtendedTextMessage(); x != nil {
 		m.Text = x.GetText()
+		if ci := x.GetContextInfo(); ci != nil && ci.GetStanzaID() != "" {
+			m.Quoted = ci.GetStanzaID()
+			q := ci.GetQuotedMessage()
+			m.QuotedText = q.GetConversation()
+			if t := q.GetExtendedTextMessage().GetText(); t != "" {
+				m.QuotedText = t
+			}
+		}
 	}
 	m.Text = strings.TrimSpace(m.Text)
 	return m, m.Text != ""
@@ -405,19 +485,26 @@ func (w *WhatsApp) relay(ctx context.Context, m Message) {
 	}
 }
 
-// answer runs the owner's message in the configured session and sends its answer back. A busy
-// session is tried again until it is free.
-func (w *WhatsApp) answer(ctx context.Context, text string) {
+// answer runs the owner's message and sends its answer back: in the session that wrote the
+// message it quotes, or else in the configured one. A busy session is tried again until it is free.
+func (w *WhatsApp) answer(ctx context.Context, m Message) {
 	cfg, err := w.Load(ctx)
-	if err != nil || cfg.Session == "" {
+	session := cfg.Session
+	prompt := "[WhatsApp, from the owner] " + m.Text
+	if m.Quoted != "" {
+		if s := w.SessionOf(m.Quoted); s != "" {
+			session = s
+		}
+		prompt = "[WhatsApp, from the owner, replying to: \"" + clip(m.QuotedText) + "\"] " + m.Text
+	}
+	if err != nil || session == "" {
 		_ = w.Send(ctx, "Orla has no session set for WhatsApp messages yet.")
 		return
 	}
-	prompt := "[WhatsApp, from the owner] " + text
 	var run string
 	told := false
 	for deadline := time.Now().Add(time.Hour); ; {
-		run, err = w.Start(ctx, cfg.Session, prompt)
+		run, err = w.Start(ctx, session, prompt)
 		if err == nil {
 			break
 		}
@@ -431,11 +518,11 @@ func (w *WhatsApp) answer(ctx context.Context, text string) {
 		}
 		time.Sleep(15 * time.Second)
 	}
-	reply := w.awaitSummary(ctx, cfg.Session, run)
+	reply := w.awaitSummary(ctx, session, run)
 	if reply == "" {
 		reply = "Done, with nothing to say."
 	}
-	if err := w.Send(ctx, reply); err != nil {
+	if err := w.SendFrom(ctx, session, reply); err != nil {
 		w.Log.Warn("whatsapp reply", "err", err)
 	}
 }
