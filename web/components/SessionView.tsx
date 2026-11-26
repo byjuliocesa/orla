@@ -66,6 +66,10 @@ export function SessionView({
     if (el && !upTo) requestAnimationFrame(() => (el.scrollTop = el.scrollHeight - from));
   };
   const feed = useRef<HTMLDivElement>(null);
+  const hiddenRef = useRef(hidden);
+  hiddenRef.current = hidden;
+  const showEarlierRef = useRef(showEarlier);
+  showEarlierRef.current = showEarlier;
   const pinned = useRef(true);
   // Whatever the list knew about when the session opened is history; later steps arrive live.
   const [liveAfter] = useState(session.last_seq);
@@ -214,6 +218,32 @@ export function SessionView({
     addEventListener('keydown', on);
     return () => removeEventListener('keydown', on);
   });
+
+  // Page Up and Page Down move the timeline from anywhere, the prompt included, so it can be read
+  // without the mouse; Ctrl+Home and Ctrl+End jump to its ends outside text fields. A prompt
+  // long enough to scroll keeps the keys for itself.
+  useEffect(() => {
+    if (tab !== 'timeline') return;
+    const on = (e: KeyboardEvent) => {
+      const el = feed.current;
+      if (!el || e.defaultPrevented || e.altKey || e.metaKey) return;
+      if (document.querySelector('dialog[open], [role="menu"], [role="dialog"]')) return;
+      const at = document.activeElement;
+      const field = at instanceof HTMLInputElement || at instanceof HTMLTextAreaElement || at instanceof HTMLSelectElement || (at as HTMLElement | null)?.isContentEditable;
+      if (e.key === 'PageUp' || e.key === 'PageDown') {
+        if (e.ctrlKey || (at instanceof HTMLTextAreaElement && at.scrollHeight > at.clientHeight + 2)) return;
+        e.preventDefault();
+        // At the top, Page Up draws the older messages, as the "Show earlier" link does.
+        if (e.key === 'PageUp' && el.scrollTop < 4 && hiddenRef.current) return showEarlierRef.current();
+        el.scrollBy({ top: (e.key === 'PageUp' ? -1 : 1) * el.clientHeight * 0.85, behavior: 'smooth' });
+      } else if (e.ctrlKey && !field && (e.key === 'Home' || e.key === 'End')) {
+        e.preventDefault();
+        el.scrollTo({ top: e.key === 'Home' ? 0 : el.scrollHeight, behavior: 'smooth' });
+      }
+    };
+    addEventListener('keydown', on);
+    return () => removeEventListener('keydown', on);
+  }, [tab]);
 
   // Stopping is immediate, as in Claude Code: the stop button, Esc, or Enter to send now.
   const cancel = async () => {

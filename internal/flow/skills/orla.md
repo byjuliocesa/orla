@@ -50,6 +50,8 @@ You may be running inside an Orla session right now: `ORLA_RUN` in your environm
   the login, kept in this browser (`orla-theme` in localStorage).
 - The timeline draws a session's newest 20 messages; "Show earlier" at the top adds 20 more, and a
   chapter link draws back as far as its message. A long session stays fast to type in.
+  Page Up and Page Down scroll the timeline from anywhere, the prompt included (Page Up at the top
+  draws the earlier messages); Ctrl+Home and Ctrl+End jump to its ends outside text fields.
 - Pictures show in the timeline as thumbnails under the step that made them: one a tool returns
   (a screenshot read with Read), and one a run writes to disk, found in the session's folder
   (three levels down) and in the temporary folder (two), skipping hidden and dependency
