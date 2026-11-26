@@ -33,6 +33,9 @@ type WhatsAppConfig struct {
 	Owner string `json:"owner"`
 	// Session is the Orla session the owner's messages are sent to.
 	Session string `json:"session"`
+	// Others is the session that hears everyone else's messages, so they do not cut into the
+	// owner's conversation; empty sends them to Session.
+	Others string `json:"others,omitempty"`
 }
 
 // WhatsAppStatus is what the client shows.
@@ -376,7 +379,11 @@ func (w *WhatsApp) Reply(ctx context.Context, id, text string) error {
 // to weigh, not an order: the session may answer it with Reply, and only that.
 func (w *WhatsApp) relay(ctx context.Context, m Message) {
 	cfg, err := w.Load(ctx)
-	if err != nil || cfg.Session == "" {
+	target := cfg.Others
+	if target == "" {
+		target = cfg.Session
+	}
+	if err != nil || target == "" {
 		return
 	}
 	who := m.Name
@@ -388,7 +395,7 @@ func (w *WhatsApp) relay(ctx context.Context, m Message) {
 		"To answer, POST /v1/whatsapp/reply with {\"message\": \"" + m.ID + "\", \"text\": \"...\"} on Orla's API " +
 		"(the token in ~/.local/share/orla/token). Answer only if an answer is due; tell the owner only what needs them."
 	for deadline := time.Now().Add(time.Hour); ; {
-		if _, err := w.Start(ctx, cfg.Session, prompt); err == nil || !errors.Is(err, w.Busy) || time.Now().After(deadline) {
+		if _, err := w.Start(ctx, target, prompt); err == nil || !errors.Is(err, w.Busy) || time.Now().After(deadline) {
 			if err != nil {
 				w.Log.Warn("relaying a whatsapp message", "err", err)
 			}

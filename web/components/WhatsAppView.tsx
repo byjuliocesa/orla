@@ -10,6 +10,7 @@ import { toast } from './Toast';
 export interface WhatsAppStatus {
   owner: string;
   session: string;
+  others?: string;
   connected: boolean;
   phone?: string;
   note?: string;
@@ -178,19 +179,20 @@ function Linked({ st, onUnlinked }: { st: WhatsAppStatus; onUnlinked: (s: WhatsA
 function OwnerForm({ st, onSaved }: { st: WhatsAppStatus; onSaved: (s: WhatsAppStatus) => void }) {
   const [owner, setOwner] = useState(st.owner);
   const [target, setTarget] = useState(st.session);
+  const [others, setOthers] = useState(st.others ?? '');
   const [sessions, setSessions] = useState<Session[]>([]);
   const [busy, setBusy] = useState<'' | 'save' | 'test'>('');
   useEffect(() => {
     api.sessions().then((list) => setSessions(list.filter((x) => !x.archived)), () => {});
   }, []);
-  const dirty = owner.replace(/\D/g, '') !== st.owner.replace(/\D/g, '') || target !== st.session;
+  const dirty = owner.replace(/\D/g, '') !== st.owner.replace(/\D/g, '') || target !== st.session || others !== (st.others ?? '');
   const saved = !dirty && !!st.owner && !!st.session;
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy('save');
     try {
-      onSaved(await api.setWhatsApp({ owner: owner.replace(/\D/g, ''), session: target }));
+      onSaved(await api.setWhatsApp({ owner: owner.replace(/\D/g, ''), session: target, others }));
       toast('Saved. Your messages now go to that session.', 'ok');
     } catch (err) {
       fail(err, 'Orla could not save.');
@@ -215,7 +217,7 @@ function OwnerForm({ st, onSaved }: { st: WhatsAppStatus; onSaved: (s: WhatsAppS
       <fieldset className="sy-fieldset" disabled={!!busy}>
         <div className="sy-intro">
           <h2>Who it talks to</h2>
-          <p>Only your messages run, in the session below, and its answer comes back to you. Messages from anyone else are ignored.</p>
+          <p>Your messages run in the session below, and its answer comes back to you. Messages from anyone else reach a session as news, never as orders.</p>
         </div>
         <label className="sy-label" htmlFor="wa-owner">
           Your number
@@ -233,7 +235,18 @@ function OwnerForm({ st, onSaved }: { st: WhatsAppStatus; onSaved: (s: WhatsAppS
         <span className="sy-label" id="wa-session-label">
           Session your messages go to
         </span>
-        <SessionPicker sessions={sessions} value={target} onChange={setTarget} labelledBy="wa-session-label" />
+        <SessionPicker sessions={sessions} value={target} onChange={setTarget} labelledBy="wa-session-label" id="wa-pick-value" />
+        <span className="sy-label" id="wa-others-label">
+          Session other people’s messages go to
+        </span>
+        <SessionPicker
+          sessions={sessions}
+          value={others}
+          onChange={setOthers}
+          labelledBy="wa-others-label"
+          id="wa-others-value"
+          empty="Same session as yours"
+        />
         <div className="wa-actions">
           <button type="button" className="btn wa-test" onClick={() => void test()} disabled={!!busy || dirty || !st.phone || !st.owner}>
             <ChatIcon />
@@ -256,7 +269,22 @@ function OwnerForm({ st, onSaved }: { st: WhatsAppStatus; onSaved: (s: WhatsAppS
 }
 
 /** The sessions as Orla's own menu, the one the prompt's model and mode pickers open. */
-function SessionPicker({ sessions, value, onChange, labelledBy }: { sessions: Session[]; value: string; onChange: (id: string) => void; labelledBy: string }) {
+function SessionPicker({
+  sessions,
+  value,
+  onChange,
+  labelledBy,
+  id,
+  empty,
+}: {
+  sessions: Session[];
+  value: string;
+  onChange: (id: string) => void;
+  labelledBy: string;
+  id: string;
+  /** Offered first, to leave the choice unset; without it the picker requires a session. */
+  empty?: string;
+}) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const current = sessions.find((x) => x.id === value);
@@ -282,9 +310,9 @@ function SessionPicker({ sessions, value, onChange, labelledBy }: { sessions: Se
   };
   return (
     <div className="nc-anchor wa-picker">
-      <button type="button" className="sy-input wa-pick" aria-haspopup="menu" aria-expanded={open} aria-labelledby={`${labelledBy} wa-pick-value`} onClick={() => setOpen(!open)}>
-        <span id="wa-pick-value" className="wa-pick-label" data-empty={!current || undefined}>
-          {current ? current.title || current.id : 'Pick a session'}
+      <button type="button" className="sy-input wa-pick" aria-haspopup="menu" aria-expanded={open} aria-labelledby={`${labelledBy} ${id}`} onClick={() => setOpen(!open)}>
+        <span id={id} className="wa-pick-label" data-empty={!current || undefined}>
+          {current ? current.title || current.id : (empty ?? 'Pick a session')}
         </span>
         <span className="nc-pill-chev" aria-hidden="true">
           <ChevronRight />
@@ -294,6 +322,24 @@ function SessionPicker({ sessions, value, onChange, labelledBy }: { sessions: Se
         <div className="nc-menu-wrap wa-menu-wrap" onKeyDown={onKey}>
           <div ref={root} className="nc-menu wa-menu" role="menu" aria-label="Sessions">
             {sessions.length === 0 && <p className="nc-sub-note">No sessions yet.</p>}
+            {empty && (
+              <button
+                type="button"
+                role="menuitemradio"
+                aria-checked={!value}
+                className="nc-item"
+                onPointerEnter={(e) => e.currentTarget.focus()}
+                onClick={() => {
+                  onChange('');
+                  setOpen(false);
+                }}
+              >
+                <span className="nc-item-text">
+                  <span className="nc-item-name">{empty}</span>
+                </span>
+                {!value && <Check />}
+              </button>
+            )}
             {sessions.map((x, i) => (
               <button
                 key={x.id}

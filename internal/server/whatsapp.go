@@ -31,8 +31,11 @@ func (s *Server) setWhatsApp(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &c) {
 		return
 	}
-	if c.Session != "" {
-		if _, err := s.store.Session(r.Context(), c.Session); err != nil {
+	for _, id := range []string{c.Session, c.Others} {
+		if id == "" {
+			continue
+		}
+		if _, err := s.store.Session(r.Context(), id); err != nil {
 			writeError(w, http.StatusBadRequest, "no such session")
 			return
 		}

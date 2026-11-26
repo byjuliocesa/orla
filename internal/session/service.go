@@ -138,6 +138,28 @@ func (s *Service) Recover(ctx context.Context) error {
 	return nil
 }
 
+// LastOptions is the permission mode, model and effort the session's latest run had, empty when
+// it has none: a message sent without them keeps what the session was using.
+func (s *Service) LastOptions(ctx context.Context, sessionID string) (mode, model, effort string) {
+	evs, err := s.store.After(ctx, sessionID, 0, 200_000)
+	if err != nil {
+		return "", "", ""
+	}
+	for i := len(evs) - 1; i >= 0; i-- {
+		if evs[i].Type != events.RunStarted {
+			continue
+		}
+		var d struct {
+			Mode   string `json:"permission_mode"`
+			Model  string `json:"model"`
+			Effort string `json:"effort"`
+		}
+		_ = json.Unmarshal(evs[i].Data, &d)
+		return d.Mode, d.Model, d.Effort
+	}
+	return "", "", ""
+}
+
 // ResumeInterrupted starts again, in the same sessions, the runs Recover found cut short, with
 // the mode and model they had, asking the agent to go on from where it stopped. Call it once the
 // API is up: a run's approvals go through it.

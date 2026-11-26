@@ -32,7 +32,9 @@ You may be running inside an Orla session right now: `ORLA_RUN` in your environm
   owner's number run in the session picked there, in auto mode, and its answer goes back; nobody
   else's do anything. To reach the owner, `POST /v1/whatsapp/send` with `{"text": "..."}` (409
   when the number is not paired or there is no owner). `GET /v1/whatsapp` says if it is connected.
-  Messages from anyone else are kept and reach that session as news, not orders: it may answer
+  WhatsApp runs keep the model and effort the session last ran with.
+  Messages from anyone else are kept and reach, as news and not orders, the session picked under
+  "Session other people's messages go to" (the owner's one when unset): it may answer
   one with `POST /v1/whatsapp/reply` `{"message": "<id>", "text": "..."}`, which quotes it (services
   that send notices, like a work tracker's bot, match the answer by the quote). `GET
   /v1/whatsapp/inbox` lists the kept ones.

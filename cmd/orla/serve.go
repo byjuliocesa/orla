@@ -136,9 +136,11 @@ func serve(args []string) error {
 			raw, _ := json.Marshal(c)
 			return db.SetPref(ctx, "whatsapp", raw)
 		},
-		// The owner's messages run in auto mode: nobody is at the screen to approve.
+		// WhatsApp messages run in auto mode, since nobody is at the screen to approve, with the
+		// model and effort the session last ran with.
 		Start: func(ctx context.Context, sid, prompt string) (string, error) {
-			r, err := sessions.Start(ctx, sid, session.RunOptions{Prompt: prompt, PermissionMode: "auto"})
+			_, model, effort := sessions.LastOptions(ctx, sid)
+			r, err := sessions.Start(ctx, sid, session.RunOptions{Prompt: prompt, PermissionMode: "auto", Model: model, Effort: effort})
 			return r.ID, err
 		},
 	}
