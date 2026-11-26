@@ -382,6 +382,8 @@ export function PromptBox({
   autoFocus = true,
   onSending,
   sessionMode,
+  sessionModel,
+  sessionEffort,
   onQueue,
   onStop,
   queued = 0,
@@ -402,6 +404,9 @@ export function PromptBox({
   onSending?: (sending: boolean) => void;
   /** The mode the session's latest message ran in: the picker starts there, not at the saved choice. */
   sessionMode?: string;
+  /** The model and effort of the session's latest message: shown and used until one is picked here. */
+  sessionModel?: string;
+  sessionEffort?: string;
   /** While a run is in progress, a send goes here instead: the message waits in line. */
   onQueue?: (o: Outgoing) => void;
   /** Stops the run in progress (the stop button, Esc). */
@@ -411,7 +416,17 @@ export function PromptBox({
   /** The folder an @ searches: the session's. Empty is the home directory. */
   cwd?: string;
 }) {
-  const [prefs, set] = usePrefs();
+  const [saved, save] = usePrefs();
+  const [ownModel, setOwnModel] = useState(false);
+  const prefs: Prefs = ownModel
+    ? saved
+    : { ...saved, ...(sessionModel ? { model: sessionModel } : {}), ...(sessionEffort ? { effort: sessionEffort } : {}) };
+  const set = (p: Partial<Prefs>) => {
+    // Picking keeps the session's model and effort as the base, so changing only one keeps the other.
+    if (!ownModel && (p.model || p.effort)) save({ model: prefs.model, effort: prefs.effort });
+    if (p.model || p.effort || p.ultracode !== undefined) setOwnModel(true);
+    save(p);
+  };
   // Picked here, it wins; until then the session's own mode does, so a session an automation
   // ran in auto mode goes on in auto mode.
   const [picked, setPicked] = useState<string>();

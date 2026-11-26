@@ -84,6 +84,9 @@ export interface RunView {
   interactive: boolean;
   terminal?: string;
   permissionMode?: string;
+  /** The model and effort the message was sent with ("opus", "medium"), as asked. */
+  askedModel?: string;
+  effort?: string;
   /** The model that answered, from the responses' usage. */
   model?: string;
   started: string;
@@ -159,6 +162,8 @@ export function buildTimeline(events: readonly OrlaEvent[]): Timeline {
         r.interactive = d.interactive === true;
         r.terminal = str(d.terminal) || undefined;
         r.permissionMode = str(d.permission_mode) || undefined;
+        r.askedModel = str(d.model) || undefined;
+        r.effort = str(d.effort) || undefined;
         r.started = e.time;
         break;
       }

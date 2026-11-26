@@ -65,6 +65,8 @@ export function SessionView({
     // Keep what the reader is looking at in place while the older messages land above it.
     if (el && !upTo) requestAnimationFrame(() => (el.scrollTop = el.scrollHeight - from));
   };
+  // The latest message that named a model: the prompt box shows and keeps it.
+  const lastAsked = timeline.runs.findLast((r) => r.askedModel);
   const feed = useRef<HTMLDivElement>(null);
   const hiddenRef = useRef(hidden);
   hiddenRef.current = hidden;
@@ -408,6 +410,7 @@ export function SessionView({
 
       <Composer
         session={session}
+        asked={lastAsked}
         busy={working}
         inTerminal={Boolean(runningInTerminal)}
         closed={session.worktree?.removed ? 'The worktree was removed. Start a new session to go on.' : ''}
@@ -436,8 +439,11 @@ function Composer({
   onQueue,
   onStop,
   queued,
+  asked,
 }: {
   session: Session;
+  /** The latest message that named a model and effort. */
+  asked?: { askedModel?: string; effort?: string };
   busy: boolean;
   inTerminal: boolean;
   /** Why the session takes no more prompts, if it does not. */
@@ -476,6 +482,8 @@ function Composer({
         queued={queued}
         cwd={session.cwd}
         sessionMode={session.permission_mode}
+        sessionModel={asked?.askedModel}
+        sessionEffort={asked?.effort}
       />
     </div>
   );
