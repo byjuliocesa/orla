@@ -115,21 +115,23 @@ const ORDER = ['Messages', 'System tools', 'Skills', 'System prompt', 'MCP serve
 const k = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(n % 1e6 ? 1 : 0)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}k` : String(n));
 
 /** /context of the session, asked again only when a run has ended since. */
-function useContextUsage(d: SettingsData, open: boolean) {
-  const [usage, setUsage] = useState<ContextUsage | null>(null);
+function useContextUsage(d: SettingsData) {
+  // Kept with its session: another session's figure must never show while this one is asked.
+  const [got, setGot] = useState<{ session: string; usage: ContextUsage | null }>();
+  const usage = got?.session === d.session.id ? got.usage : null;
   const [state, setState] = useState<'idle' | 'loading' | 'error'>('idle');
   const runs = d.timeline.runs;
   const last = runs[runs.length - 1];
   const settled = last?.status !== 'running';
   const key = `${runs.length}:${last?.id ?? ''}:${settled}`;
   useEffect(() => {
-    if (!open || !settled) return;
+    if (!settled) return;
     let stale = false;
     setState('loading');
     api.context(d.session.id).then(
       (u) => {
         if (stale) return;
-        setUsage(u);
+        setGot({ session: d.session.id, usage: u });
         setState('idle');
       },
       () => !stale && setState('error'),
@@ -138,7 +140,7 @@ function useContextUsage(d: SettingsData, open: boolean) {
       stale = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [d.session.id, key, open]);
+  }, [d.session.id, key]);
   return { usage, state };
 }
 
@@ -157,6 +159,21 @@ function Fold({ label, count, children }: { label: string; count: number; childr
   );
 }
 
+
+/** Tokens the session's messages used: what was read again from cache, read new and written. */
+function spentOf(runs: RunView[]) {
+  const sum = { again: 0, fresh: 0, written: 0, total: 0, last: 0 };
+  for (const r of runs) {
+    const u = r.usage ?? r.live;
+    const total = u.cacheRead + u.input + u.cacheWrite + u.output;
+    sum.again += u.cacheRead;
+    sum.fresh += u.input + u.cacheWrite;
+    sum.written += u.output;
+    sum.total += total;
+    if (total) sum.last = total;
+  }
+  return sum;
+}
 
 /** Open or folded, remembered per section between visits. */
 function usePersistedOpen(key: string, initial: boolean): [boolean, (v: boolean) => void] {
@@ -210,7 +227,7 @@ function ContextSkeleton() {
 export function ContextGroup({ d }: { d: SettingsData }) {
   const a = useActivity(d);
   const [open, setOpen] = usePersistedOpen('orla.context.open', false);
-  const { usage, state } = useContextUsage(d, open);
+  const { usage, state } = useContextUsage(d);
   // Claude Code's count when there is one; the last response's own figures until then.
   const used = usage?.used ?? a.used;
   const total = usage?.total ?? a.total;
@@ -220,6 +237,8 @@ export function ContextGroup({ d }: { d: SettingsData }) {
   const deferred = (usage?.categories ?? []).filter((c) => c.name.includes('(deferred)'));
   const free = usage?.categories.find((c) => c.name === 'Free space')?.tokens;
 
+  const spent = spentOf(d.timeline.runs);
+
   return (
     <Section
       title="Context"
@@ -228,7 +247,9 @@ export function ContextGroup({ d }: { d: SettingsData }) {
       aside={
         !open && (
           <span className="cx-mini">
-            <span className="num">{Math.round(share * 100)}%</span>
+            <span className="num">
+              {k(used)} · {Math.round(share * 100)}%
+            </span>
             <span className="cx-minibar" data-tone={tone}>
               <span style={{ transform: `scaleX(${share})` }} />
             </span>
@@ -250,6 +271,26 @@ export function ContextGroup({ d }: { d: SettingsData }) {
               <span style={{ flexGrow: 1, background: 'var(--press)' }} />
             )}
           </div>
+          {spent.total > 0 && (
+            <ul className="cx-list" aria-label="Tokens used by this session">
+              {(
+                [
+                  ['Used by this session', spent.total],
+                  ['Last message', spent.last],
+                  ['Read again from cache', spent.again],
+                  ['Read new', spent.fresh],
+                  ['Written', spent.written],
+                ] as const
+              ).map(([name, n]) => (
+                <li key={name}>
+                  <span className="cx-swatch" />
+                  <span className="cx-name">{name}</span>
+                  <span className="cx-num num">{k(n)}</span>
+                  <span className="cx-num cx-pctcol" />
+                </li>
+              ))}
+            </ul>
+          )}
           {state === 'loading' && !usage && <ContextSkeleton />}
           {state === 'error' && !usage && <p className="cx-dim">Claude Code did not answer. It shows up after a run.</p>}
           {cats.length > 0 && (
