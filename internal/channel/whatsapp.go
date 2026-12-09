@@ -67,8 +67,15 @@ type WhatsApp struct {
 	// Start runs a prompt in a session and returns the run's id; busy when one is running.
 	Start func(ctx context.Context, session, prompt string) (string, error)
 	Busy  error
+	// Title names a session in what it writes the owner, such as its title or its folder; empty
+	// leaves the message unlabeled.
+	Title func(ctx context.Context, session string) string
 	Bus   *events.Bus
 	Log   *slog.Logger
+
+	// adoptWait is how long a resumed owner message waits for its run to come back; a var so
+	// tests need not wait the real five minutes.
+	adoptWait time.Duration
 
 	mu        sync.Mutex
 	container *sqlstore.Container
@@ -79,6 +86,17 @@ type WhatsApp struct {
 	// owner's reply quoting it goes back to that session.
 	sent    map[string]string
 	sentIDs []string
+	// pending are the owner's messages not answered yet, kept on disk so a restart answers them.
+	pending []pendingAnswer
+}
+
+// pendingAnswer is an owner's message whose answer is still owed.
+type pendingAnswer struct {
+	ID      string `json:"id"`
+	Session string `json:"session"`
+	Prompt  string `json:"prompt"`
+	// Run is the run that answers it, once started; empty while it waits for a free session.
+	Run string `json:"run,omitempty"`
 }
 
 // Open loads the stored device and connects it, if one is paired.
@@ -93,6 +111,7 @@ func (w *WhatsApp) Open(ctx context.Context) error {
 	}
 	w.loadInbox()
 	w.loadSent()
+	w.loadPending()
 	device, err := w.container.GetFirstDevice(ctx)
 	if err != nil {
 		return err
@@ -103,7 +122,15 @@ func (w *WhatsApp) Open(ctx context.Context) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.client = w.newClient(device)
-	return w.client.Connect()
+	if err := w.client.Connect(); err != nil {
+		return err
+	}
+	// Owner messages the last process did not answer: each goes on from where it stopped. They
+	// wait on the lock held here, so they start once Open has returned.
+	for _, p := range w.pending {
+		go w.resume(context.Background(), p)
+	}
+	return nil
 }
 
 func (w *WhatsApp) newClient(device *waStore.Device) *whatsmeow.Client {
@@ -227,20 +254,45 @@ func (w *WhatsApp) SendFrom(ctx context.Context, session, text string) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	// Asked first: the server answers with the account's real address, which for a number
-	// registered before a country added a digit is not the one people write down.
-	found, err := c.IsOnWhatsApp(ctx, []string{"+" + digits(cfg.Owner)})
+	jid, err := ownerJID(ctx, c, cfg.Owner)
 	if err != nil {
-		return fmt.Errorf("looking the owner up: %w", err)
+		return err
 	}
-	if len(found) == 0 || !found[0].IsIn {
-		return errors.New("the owner's number is not on WhatsApp")
-	}
-	res, err := c.SendMessage(ctx, found[0].JID, &waE2E.Message{Conversation: proto.String(clip(text))})
+	res, err := c.SendMessage(ctx, jid, &waE2E.Message{Conversation: proto.String(clip(w.labeled(ctx, session, text)))})
 	if err == nil && session != "" {
 		w.remember(res.ID, session)
 	}
 	return err
+}
+
+// ownerJID finds the owner's address. Asked first: the server answers with the account's real
+// address, which for a number registered before a country added a digit is not the one people
+// write down.
+func ownerJID(ctx context.Context, c *whatsmeow.Client, owner string) (types.JID, error) {
+	found, err := c.IsOnWhatsApp(ctx, []string{"+" + digits(owner)})
+	if err != nil {
+		return types.JID{}, fmt.Errorf("looking the owner up: %w", err)
+	}
+	if len(found) == 0 || !found[0].IsIn {
+		return types.JID{}, errors.New("the owner's number is not on WhatsApp")
+	}
+	return found[0].JID, nil
+}
+
+// labeled puts the name of the session on its own first line, so the owner knows which
+// conversation, card or the Caixa is talking. An empty session, Orla itself, is not labeled.
+func (w *WhatsApp) labeled(ctx context.Context, session, text string) string {
+	if session == "" || w.Title == nil {
+		return text
+	}
+	label := strings.NewReplacer("*", "", "_", "", "\n", " ").Replace(strings.TrimSpace(w.Title(ctx, session)))
+	if r := []rune(label); len(r) > 40 {
+		label = string(r[:40]) + "…"
+	}
+	if label == "" {
+		return text
+	}
+	return "*" + label + "*\n" + text
 }
 
 // remember notes which session wrote a message, keeping the latest 500.
@@ -485,63 +537,290 @@ func (w *WhatsApp) relay(ctx context.Context, m Message) {
 	}
 }
 
+// chatNote is how the agent is told an owner's WhatsApp message is a chat: its answer is read on
+// a phone, so it is short when the question is, and written once.
+const chatNote = "\n\nThis is a WhatsApp chat: answer the way a person answers in a chat, in natural " +
+	"text, with no fixed number of lines and no opening word such as \"pronto\". Write the answer " +
+	"once, in your final message."
+
 // answer runs the owner's message and sends its answer back: in the session that wrote the
 // message it quotes, or else in the configured one. A busy session is tried again until it is free.
 func (w *WhatsApp) answer(ctx context.Context, m Message) {
+	w.mu.Lock()
+	for _, p := range w.pending {
+		if p.ID == m.ID {
+			w.mu.Unlock()
+			return // delivered twice
+		}
+	}
+	w.mu.Unlock()
+
 	cfg, err := w.Load(ctx)
 	session := cfg.Session
-	prompt := "[WhatsApp, from the owner] " + m.Text
+	head := "[WhatsApp, from the owner"
 	if m.Quoted != "" {
 		if s := w.SessionOf(m.Quoted); s != "" {
 			session = s
 		}
-		prompt = "[WhatsApp, from the owner, replying to: \"" + clip(m.QuotedText) + "\"] " + m.Text
+		head += ", replying to: \"" + clip(m.QuotedText) + "\""
 	}
+	if !m.At.IsZero() && time.Since(m.At) > 5*time.Minute {
+		// Delivered late, after a stop or an outage: the agent is told when it was sent.
+		head += ", sent " + m.At.Local().Format("02/01 15:04") + ", delivered late"
+	}
+	p := pendingAnswer{ID: m.ID, Session: session, Prompt: head + "] " + m.Text + chatNote}
 	if err != nil || session == "" {
-		_ = w.Send(ctx, "Orla has no session set for WhatsApp messages yet.")
+		w.reply(ctx, p, "Ainda não há uma sessão para as mensagens do WhatsApp. Escolha uma na Biblioteca › WhatsApp.")
 		return
 	}
-	var run string
-	told := false
-	for deadline := time.Now().Add(time.Hour); ; {
-		run, err = w.Start(ctx, session, prompt)
-		if err == nil {
-			break
+	w.mark(p, false)
+	w.serve(ctx, p, false)
+}
+
+// resume goes on with an owner's message the last process left unanswered: when its run was cut
+// by the restart, the run Orla starts again for it is the one awaited; when it never started, it
+// starts now.
+func (w *WhatsApp) resume(ctx context.Context, p pendingAnswer) {
+	w.Log.Info("answering an owner message the restart interrupted", "message", p.ID, "session", p.Session)
+	w.serve(ctx, p, p.Run != "")
+}
+
+// serve starts the message's run, waits for it, and sends what it answered. restarted: the run
+// it had is gone with the restart, and the one that resumes it is awaited instead.
+func (w *WhatsApp) serve(ctx context.Context, p pendingAnswer, restarted bool) {
+	if p.Run == "" {
+		told := false
+		for deadline := time.Now().Add(time.Hour); ; {
+			run, err := w.Start(ctx, p.Session, p.Prompt)
+			if err == nil {
+				p.Run = run
+				w.mark(p, false)
+				break
+			}
+			if !errors.Is(err, w.Busy) || time.Now().After(deadline) {
+				w.reply(ctx, p, "Não consegui começar a responder: "+err.Error())
+				return
+			}
+			if !told {
+				told = true
+				w.say(ctx, p, "Recebi a sua mensagem. Esta sessão está terminando outra coisa; a sua vai em seguida.")
+			}
+			time.Sleep(15 * time.Second)
 		}
-		if !errors.Is(err, w.Busy) || time.Now().After(deadline) {
-			_ = w.Send(ctx, "Could not start: "+err.Error())
-			return
-		}
-		if !told {
-			told = true
-			_ = w.Send(ctx, "Got it. I am finishing something else in this session; yours goes next.")
-		}
-		time.Sleep(15 * time.Second)
 	}
-	reply := w.awaitSummary(ctx, session, run)
-	if reply == "" {
-		reply = "Done, with nothing to say."
+	stop := w.typing(ctx)
+	text := w.awaitAnswer(ctx, p.Session, p.Run, p.Prompt, restarted)
+	stop()
+	if text == "" {
+		text = "Terminei, sem nada a dizer."
 	}
-	if err := w.SendFrom(ctx, session, reply); err != nil {
-		w.Log.Warn("whatsapp reply", "err", err)
+	w.reply(ctx, p, text)
+}
+
+// say sends the owner a notice in the session that owes the answer; the message stays owed.
+func (w *WhatsApp) say(ctx context.Context, p pendingAnswer, text string) {
+	if err := w.SendFrom(ctx, p.Session, text); err != nil {
+		w.Log.Warn("whatsapp notice", "err", err)
 	}
 }
 
-func (w *WhatsApp) awaitSummary(ctx context.Context, session, run string) string {
+// reply sends the answer and forgets the message. It is forgotten even when the send failed: a
+// message that cannot be sent is not sent again on every restart.
+func (w *WhatsApp) reply(ctx context.Context, p pendingAnswer, text string) {
+	w.say(ctx, p, text)
+	w.mark(p, true)
+}
+
+// mark keeps an owed answer on disk, or forgets it once answered.
+func (w *WhatsApp) mark(p pendingAnswer, forget bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	kept := w.pending[:0:0]
+	for _, x := range w.pending {
+		if x.ID != p.ID {
+			kept = append(kept, x)
+		}
+	}
+	if !forget {
+		kept = append(kept, p)
+	}
+	w.pending = kept
+	w.savePending()
+}
+
+func (w *WhatsApp) pendingPath() string {
+	if w.DBPath == "" {
+		return ""
+	}
+	return w.DBPath + ".pending.json"
+}
+
+// savePending writes the owed answers beside the device. Called with mu held.
+func (w *WhatsApp) savePending() {
+	path := w.pendingPath()
+	if path == "" {
+		return
+	}
+	b, _ := json.Marshal(w.pending)
+	if err := os.WriteFile(path+".tmp", b, 0o600); err == nil {
+		_ = os.Rename(path+".tmp", path)
+	}
+}
+
+func (w *WhatsApp) loadPending() {
+	b, err := os.ReadFile(w.pendingPath())
+	if err != nil {
+		return
+	}
+	var ps []pendingAnswer
+	if json.Unmarshal(b, &ps) != nil {
+		return
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.pending = ps
+}
+
+// typing shows the owner "digitando…" while the answer is worked on, so a long run does not look
+// like a message nobody saw. The returned func stops it.
+func (w *WhatsApp) typing(ctx context.Context) func() {
+	cfg, _ := w.Load(ctx)
+	w.mu.Lock()
+	c := w.client
+	w.mu.Unlock()
+	if c == nil || c.Store.ID == nil || digits(cfg.Owner) == "" {
+		return func() {}
+	}
+	jid, err := ownerJID(ctx, c, cfg.Owner)
+	if err != nil {
+		return func() {}
+	}
+	done := make(chan struct{})
+	go func() {
+		tick := time.NewTicker(10 * time.Second)
+		defer tick.Stop()
+		for {
+			_ = c.SendChatPresence(ctx, jid, types.ChatPresenceComposing, types.ChatPresenceMediaText)
+			select {
+			case <-done:
+				_ = c.SendChatPresence(ctx, jid, types.ChatPresencePaused, types.ChatPresenceMediaText)
+				return
+			case <-tick.C:
+			}
+		}
+	}()
+	return func() { close(done) }
+}
+
+// awaitAnswer follows a run to its end and returns what the agent wrote the owner in it: every
+// text of the main agent, in order, so a second turn (a Stop hook asking for a rewrite) adds to the
+// first answer instead of replacing it. Subagents' texts are left out. The run's own result
+// is only the fallback, when no text came.
+func (w *WhatsApp) awaitAnswer(ctx context.Context, session, run, prompt string, restarted bool) string {
 	ctx, cancel := context.WithTimeout(ctx, 6*time.Hour)
 	defer cancel()
-	for e := range w.Bus.Subscribe(ctx, session, 0) {
-		if e.Run != run || e.Type != events.RunFinished {
+	wait := w.adoptWait
+	if wait == 0 {
+		wait = 5 * time.Minute
+	}
+	// watch is the run whose texts are the answer; empty while a restart's resumed run is awaited.
+	watch := run
+	var texts []string
+	var expire <-chan time.Time
+	if restarted {
+		expire = time.After(wait)
+	}
+	sub := w.Bus.Subscribe(ctx, session, 0)
+	for {
+		select {
+		case <-expire:
+			if watch == "" {
+				return "Orla reiniciou no meio da sua mensagem, e a sessão não voltou a respondê-la. Mande de novo, se ainda precisar."
+			}
+			expire = nil
+		case e, ok := <-sub:
+			if !ok {
+				return joinAnswer(texts)
+			}
+			if restarted && watch == "" && e.Type == events.RunStarted && e.Run != run {
+				var d struct {
+					Prompt string `json:"prompt"`
+				}
+				_ = json.Unmarshal(e.Data, &d)
+				if strings.Contains(d.Prompt, prompt) {
+					watch, texts, expire = e.Run, nil, nil
+				}
+				continue
+			}
+			if watch == "" || e.Run != watch {
+				continue
+			}
+			switch e.Type {
+			case events.MessageAssistant:
+				var d struct {
+					Text       string `json:"text"`
+					ParentCall string `json:"parent_call"`
+				}
+				_ = json.Unmarshal(e.Data, &d)
+				if d.ParentCall == "" {
+					texts = append(texts, d.Text)
+				}
+			case events.RunFinished:
+				var d struct{ Status, Summary string }
+				_ = json.Unmarshal(e.Data, &d)
+				if restarted && e.Run == run && strings.Contains(d.Summary, "server stopped") {
+					// The restart cut this run (session.Recover says so); the run that resumes
+					// the prompt is what answers. The cut run's partial texts are left out.
+					watch, texts = "", nil
+					continue
+				}
+				return finalAnswer(texts, d.Status, d.Summary)
+			}
+		}
+	}
+}
+
+// joinAnswer is the answer from the texts a run wrote, in order: blank ones are dropped, and a
+// text repeated in a later one is dropped, since the later one has it. Nothing else is cut.
+func joinAnswer(texts []string) string {
+	var kept []string
+	for i, t := range texts {
+		t = strings.TrimSpace(t)
+		if t == "" {
 			continue
 		}
-		var d struct{ Status, Summary string }
-		_ = json.Unmarshal(e.Data, &d)
-		if d.Summary == "" && d.Status != "done" {
-			return "The run ended: " + d.Status
+		repeated := false
+		for _, later := range texts[i+1:] {
+			if strings.Contains(later, t) {
+				repeated = true
+				break
+			}
 		}
-		return d.Summary
+		if !repeated {
+			kept = append(kept, t)
+		}
 	}
-	return ""
+	return strings.Join(kept, "\n\n")
+}
+
+// finalAnswer adds how the run ended to its answer, when it did not end well. A run that wrote
+// nothing answers with its summary, which says why it stopped.
+func finalAnswer(texts []string, status, summary string) string {
+	answer := joinAnswer(texts)
+	if status == "done" || status == "" {
+		if answer == "" {
+			return strings.TrimSpace(summary)
+		}
+		return answer
+	}
+	ended := map[string]string{"failed": "a execução falhou", "cancelled": "a execução foi parada"}[status]
+	if ended == "" {
+		ended = "a execução terminou como " + status
+	}
+	if answer == "" {
+		return strings.TrimSpace(summary + "\n\n" + ended + ".")
+	}
+	return answer + "\n\n" + ended + "."
 }
 
 var nonDigit = regexp.MustCompile(`\D`)

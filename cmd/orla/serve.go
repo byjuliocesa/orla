@@ -124,6 +124,17 @@ func serve(args []string) error {
 	defer endRequests()
 	whatsapp := &channel.WhatsApp{
 		DBPath: filepath.Join(*dataDir, "whatsapp.db"), Bus: bus, Log: log, Busy: session.ErrBusy,
+		// What a message from a session is labeled with: its title, else its folder.
+		Title: func(ctx context.Context, sid string) string {
+			s, err := db.Session(ctx, sid)
+			if err != nil {
+				return ""
+			}
+			if s.Title != "" {
+				return s.Title
+			}
+			return filepath.Base(s.Cwd)
+		},
 		Load: func(ctx context.Context) (channel.WhatsAppConfig, error) {
 			var c channel.WhatsAppConfig
 			raw, err := db.Pref(ctx, "whatsapp")

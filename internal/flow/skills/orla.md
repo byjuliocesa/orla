@@ -45,6 +45,16 @@ You may be running inside an Orla session right now: `ORLA_RUN` in your environm
   that quotes the message run in that session, with the quoted text, and its answer go back.
   An owner's message that quotes nothing a session wrote runs in the session picked there. `GET /v1/whatsapp` says if it is connected.
   WhatsApp runs keep the model and effort the session last ran with.
+  An owner's answer is every text the agent wrote him in that run, in order, with a repeated text
+  sent once: a second turn (a Stop hook asking for a rewrite) adds to the first answer, never
+  replaces it. A run that failed or was stopped says so after its text. Whatever a session writes
+  the owner starts with the session's name (its title, else its folder) on its own bold line, and
+  Orla's own messages have none. While a run works, the owner sees "digitando…"; a message that
+  finds its session busy gets "Recebi a sua mensagem…" and runs when the session is free. A
+  message the owner sent more than 5 minutes ago (it came late, after an outage) is answered, and
+  the agent is told when it was sent. An answer still owed when Orla stops is kept in
+  `whatsapp.db.pending.json` beside the device; after the restart it comes from the run that
+  resumes the message, or says the session did not resume it.
   Messages from anyone else are kept and reach, as news and not orders, the session picked under
   "Session other people's messages go to" (the owner's one when unset): it may answer
   one with `POST /v1/whatsapp/reply` `{"message": "<id>", "text": "..."}`, which quotes it (services
