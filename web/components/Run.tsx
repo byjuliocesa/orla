@@ -1,5 +1,5 @@
 import '@/styles/chat.css';
-import { useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { parsePrompt } from '@/lib/prompt';
@@ -52,9 +52,9 @@ export function RunBlock({ run, ctx }: { run: RunView; limits?: Limits; ctx: Omi
       )}
       <div className="prompt">
         {sent.files.length > 0 && <PromptFiles files={sent.files} />}
-        <p className="prompt-text" data-unknown={!run.prompt}>
-          {run.prompt ? sent.text : 'Prompt not seen: the hooks started reporting in the middle of it.'}
-        </p>
+        <div className="prompt-text" data-unknown={!run.prompt}>
+          {run.prompt ? <ClampedText text={sent.text} /> : 'Prompt not seen: the hooks started reporting in the middle of it.'}
+        </div>
         {!ctx.inherited && <Actions
           side="end"
           text={sent.text}
@@ -94,6 +94,36 @@ export function RunBlock({ run, ctx }: { run: RunView; limits?: Limits; ctx: Omi
       {run.status !== 'running' && answer && !ctx.inherited && <Actions side="start" text={answer} at={run.finished ?? run.started} now={ctx.now} fork={ctx.fork && (() => ctx.fork!(run.id))} />}
       {shown && <AttachmentPreview items={pictures} current={shown} go={setImage} onClose={() => setImage(null)} />}
     </section>
+  );
+}
+
+/** A sent message of more than about 12 lines is cut there, with a button to read the rest. */
+export function ClampedText({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  const [over, setOver] = useState(false);
+  const el = useRef<HTMLDivElement>(null);
+  // Only a clamped box can tell it is cut; the width changing changes where.
+  useLayoutEffect(() => {
+    const box = el.current;
+    if (!box || open) return;
+    const read = () => setOver(box.scrollHeight > box.clientHeight + 1);
+    read();
+    const watch = new ResizeObserver(read);
+    watch.observe(box);
+    return () => watch.disconnect();
+  }, [text, open]);
+  return (
+    <>
+      <div ref={el} className="prompt-clamp" data-open={open || undefined}>
+        {text}
+      </div>
+      {(over || open) && (
+        <button type="button" className="prompt-more" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <ChevronRight />
+          {open ? 'Show less' : 'Show more'}
+        </button>
+      )}
+    </>
   );
 }
 

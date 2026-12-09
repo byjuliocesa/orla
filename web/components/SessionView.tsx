@@ -9,7 +9,7 @@ import type { Session } from '@/lib/types';
 import { ChangesView } from './Changes';
 import { ArrowLeft, PanelRight, TerminalIcon } from './Icons';
 import { PromptBox, type Outgoing } from './PromptBox';
-import { RunBlock } from './Run';
+import { ClampedText, RunBlock } from './Run';
 import { Typed } from './Typed';
 import { Bolt, DiffIcon, FlowIcon, Fork, PuzzleIcon, TimelineIcon } from './Icons';
 import { SkillsView } from './SkillsView';
@@ -390,7 +390,9 @@ export function SessionView({
         ))}
         {queue.map((q) => (
           <div key={q.id} className="queued">
-            <p className="prompt-text">{q.o.prompt}</p>
+            <div className="prompt-text">
+              <ClampedText text={q.o.prompt} />
+            </div>
             <div className="queued-meta">
               <span>Queued · goes when this run ends</span>
               {working && (

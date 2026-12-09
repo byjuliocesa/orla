@@ -30,6 +30,8 @@ You may be running inside an Orla session right now: `ORLA_RUN` in your environm
 - A long text pasted into the prompt (6 lines or more, or 1000 characters) becomes a token such as
   `[Pasted text #1 +11 lines]`, with a chip above the prompt that shows the text or removes it.
   The agent gets the whole text where the token stands; deleting the token drops the paste.
+- A sent message longer than about 12 lines is cut there in the timeline; *Show more* and
+  *Show less* open and fold it. The agent always got the whole message.
 - A permission prompt reaches the owner in Orla, in the browser or with `orla approve`. A request
   nobody answers is denied after 10 minutes. The request says the permission mode its message
   was sent in (`permission_mode`), so an automation can answer the ones of a given mode.
