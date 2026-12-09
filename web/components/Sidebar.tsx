@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { api, ApiError } from '@/lib/api';
 import { sessionName } from '@/lib/format';
 import type { Route } from '@/lib/route';
+import { type Pending, worst } from '@/lib/pending';
 import type { Session } from '@/lib/types';
 import { ask, ConfirmDialog } from './ConfirmDialog';
 import { toast } from './Toast';
@@ -10,6 +11,11 @@ import { Lockup } from './Logo';
 import { SessionMenu, type SessionAction } from './SessionMenu';
 import { Tooltip } from './Tooltip';
 import { Typed } from './Typed';
+
+/** The red or yellow dot of something that waits on the owner. */
+export function PendingDot({ level }: { level: Pending['level'] }) {
+  return <i className="pending-dot" data-level={level} aria-hidden="true" />;
+}
 
 /** The dot a session shows: its state, or how its last run ended when it is idle. */
 export function dotState(s: Session): string {
@@ -33,6 +39,7 @@ export function Sidebar({
   route,
   go,
   sessions,
+  pending,
   loaded,
   logout,
   rail,
@@ -42,6 +49,8 @@ export function Sidebar({
   route: Route;
   go: (r: Route) => void;
   sessions: Session[];
+  /** What waits on the owner in the Library. */
+  pending: Pending[];
   loaded: boolean;
   logout: () => void;
   /** Folded to its icons. */
@@ -102,6 +111,18 @@ export function Sidebar({
       setBusy(false);
     }
   };
+
+  const alert = worst(pending);
+  const libraryTip = alert ? (
+    <>
+      {rail && <span className="tip-name">Library</span>}
+      <span className="tip-state" data-state={alert.level === 'fail' ? 'failed' : 'waiting'}>
+        {pending.map((p) => p.reason).join(' · ')}
+      </span>
+    </>
+  ) : (
+    'Library'
+  );
 
   const row = (s: Session) => {
     const state = dotState(s);
@@ -224,10 +245,12 @@ export function Sidebar({
             <span className="label">Settings</span>
           </button>
         </Tooltip>
-        <Tooltip label="Library" off={!rail}>
+        <Tooltip label={libraryTip} off={!rail && !alert}>
           <button className="nav-item side-library" aria-current={route.view === 'library' ? 'page' : undefined} onClick={() => go({ view: 'library' })}>
             <Books />
             <span className="label">Library</span>
+            {alert && <PendingDot level={alert.level} />}
+            {alert && <span className="visually-hidden">, {pending.map((p) => p.reason).join('; ')}</span>}
           </button>
         </Tooltip>
         <Tooltip label="Log out" off={!rail}>

@@ -86,6 +86,10 @@ It lives in `~/.local/share/orla/library`:
 | `mcp/` | MCP servers; their keys sealed in `secrets.age` |
 | `env/` | Environments; their values sealed in the same file |
 
+A red dot on Library in the sidebar, and on the affected tab, means something there is stopped
+and needs the owner; a yellow one asks for a look. Hovering it says why. Today: the agent's
+WhatsApp number was linked and is offline.
+
 Library tabs:
 
 - **Skills**: what the library holds and what is only on this machine. *Add to library* moves a

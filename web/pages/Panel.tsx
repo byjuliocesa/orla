@@ -16,7 +16,7 @@ import { Toaster } from '@/components/Toast';
 import { AskHost } from '@/components/ConfirmDialog';
 import { api } from '@/lib/api';
 import { sessionName, toolSummary } from '@/lib/format';
-import { useMedia, useNow, useOverview } from '@/lib/hooks';
+import { useMedia, useNow, useOverview, usePending } from '@/lib/hooks';
 import { useRoute } from '@/lib/route';
 
 function stored(key: string): string | null {
@@ -43,6 +43,7 @@ export default function Panel() {
   const [dockW, setDockW, resetDock] = useWidth('orla.width.dock', 480, 320, 820);
   const [resizing, setResizing] = useState(false);
   const overview = useOverview();
+  const pending = usePending();
   const now = useNow(15_000);
   const wide = useMedia('(min-width: 1280px)');
   const phone = useMedia('(max-width: 860px)');
@@ -173,6 +174,7 @@ export default function Panel() {
       main = (
         <LibraryView
           sessions={sessions}
+          pending={pending}
           onBack={() => (route.session ? go({ view: 'session', session: route.session }) : home())}
           openSession={(id) => {
             overview.refresh();
@@ -269,6 +271,7 @@ export default function Panel() {
         route={route}
         go={go}
         sessions={sessions}
+        pending={pending}
         loaded={loaded}
         logout={() => void logout()}
         rail={rail}

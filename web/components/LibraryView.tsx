@@ -2,6 +2,7 @@ import '@/styles/automations.css';
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { layout } from '@/lib/flowlayout';
+import { type Pending, worst } from '@/lib/pending';
 import type { Flow, Session } from '@/lib/types';
 import { AutomationsView } from './AutomationsView';
 import { ask } from './ConfirmDialog';
@@ -10,6 +11,8 @@ import { FlowEmpty } from './FlowView';
 import { EnvView } from './EnvView';
 import { McpView } from './McpView';
 import { WhatsAppView } from './WhatsAppView';
+import { PendingDot } from './Sidebar';
+import { Tooltip } from './Tooltip';
 import { SyncChip, SyncView, useLibrary } from './SyncView';
 import { toast } from './Toast';
 
@@ -20,7 +23,7 @@ const TAB_KEY = 'orla.library.tab';
  * The Library: everything the owner keeps for every session. Flows, which sessions choose to
  * follow, and automations, which run with a session or on their own.
  */
-export function LibraryView({ sessions, onBack, openSession }: { sessions: Session[]; onBack: () => void; openSession: (id: string) => void }) {
+export function LibraryView({ sessions, pending, onBack, openSession }: { sessions: Session[]; pending: Pending[]; onBack: () => void; openSession: (id: string) => void }) {
   const [tab, setTabState] = useState<Tab>(() => {
     try {
       const t = localStorage.getItem(TAB_KEY);
@@ -73,10 +76,24 @@ export function LibraryView({ sessions, onBack, openSession }: { sessions: Sessi
               <KeyIcon />
               Environments
             </button>
-            <button className="head-tab" data-icon="chat" aria-pressed={tab === 'whatsapp'} onClick={() => pick('whatsapp')}>
-              <ChatIcon />
-              WhatsApp
-            </button>
+            {(() => {
+              const items = pending.filter((p) => p.tab === 'whatsapp');
+              const btn = (
+                <button className="head-tab" data-icon="chat" aria-pressed={tab === 'whatsapp'} onClick={() => pick('whatsapp')}>
+                  <ChatIcon />
+                  WhatsApp
+                  {items.length > 0 && <PendingDot level={worst(items)!.level} />}
+                  {items.length > 0 && <span className="visually-hidden">, {items.map((p) => p.reason).join('; ')}</span>}
+                </button>
+              );
+              return items.length > 0 ? (
+                <Tooltip side="bottom" label={items.map((p) => p.reason).join(' · ')}>
+                  {btn}
+                </Tooltip>
+              ) : (
+                btn
+              );
+            })()}
           </div>
           {lib && <SyncChip st={lib} setSt={setLib} onConnect={() => pick('skills')} />}
         </div>

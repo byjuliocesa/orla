@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, Unauthorized } from './api';
+import type { WhatsAppStatus } from '@/components/WhatsAppView';
+import { type Pending, pendings } from './pending';
 import { openStream } from './sse';
 import { buildTimeline, type Timeline } from './timeline';
 import type { Changes, MergeState, OrlaEvent, PendingApproval, Session, TerminalInfo } from './types';
@@ -218,4 +220,20 @@ export function useReview(session: string, filesSeq: number): Review {
   }, [reload]);
 
   return { changes, merge, error, reload };
+}
+
+/** What waits on the owner in the Library, re-read every 20 seconds while the page is visible. */
+export function usePending(): Pending[] {
+  const [whatsapp, setWhatsapp] = useState<WhatsAppStatus | null>(null);
+  useEffect(() => {
+    let stale = false;
+    const load = () => api.whatsapp().then((s) => !stale && setWhatsapp(s), () => {});
+    void load();
+    const t = window.setInterval(() => document.visibilityState === 'visible' && void load(), 20000);
+    return () => {
+      stale = true;
+      window.clearInterval(t);
+    };
+  }, []);
+  return useMemo(() => pendings({ whatsapp }), [whatsapp]);
 }

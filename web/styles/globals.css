@@ -3211,3 +3211,29 @@ body[data-resizing] iframe {
     transition: none;
   }
 }
+
+/* Library: something waits on the owner. Red is stopped, yellow wants a look. */
+.pending-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--wait);
+}
+.pending-dot[data-level='fail'] {
+  background: var(--fail);
+}
+.side .pending-dot {
+  margin-left: auto;
+}
+.head-tab .pending-dot {
+  margin-left: 6px;
+}
+/* Folded to its icons the dot sits on the icon's corner. */
+[data-side='rail'] .side .side-library .pending-dot {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  margin: 0;
+  box-shadow: 0 0 0 2px var(--rail);
+}
