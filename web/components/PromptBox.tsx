@@ -2,7 +2,9 @@ import '@/styles/new-chat.css';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { api, ApiError } from '@/lib/api';
 import { escReset, escToStop, useEscArmed } from '@/lib/escstop';
+import { expandPastes, inPrompt, nextId, shouldCollapse, tokenOf, type Paste } from '@/lib/pastes';
 import { AttachmentTray, useAttachments } from './Attachments';
+import { PasteTray } from './Pastes';
 import { Check, ChevronRight, FileIcon, FolderIcon, Paperclip, Plus, Send, Stop } from './Icons';
 import { Tooltip } from './Tooltip';
 import { Sea, type SeaState } from './Sea';
@@ -449,6 +451,27 @@ export function PromptBox({
       else localStorage.removeItem(draftKey);
     } catch {}
   }, [prompt, draftKey]);
+  const [pastesAll, setPastes] = useState<Paste[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(`${draftKey}.pastes`) ?? '[]') as Paste[];
+    } catch {
+      return [];
+    }
+  });
+  // A token the owner deleted takes its paste with it.
+  const pastes = useMemo(() => inPrompt(prompt, pastesAll), [prompt, pastesAll]);
+  useEffect(() => {
+    try {
+      if (pastes.length) localStorage.setItem(`${draftKey}.pastes`, JSON.stringify(pastes));
+      else localStorage.removeItem(`${draftKey}.pastes`);
+    } catch {}
+  }, [pastes, draftKey]);
+  const removePaste = (id: number) => {
+    const p = pastes.find((x) => x.id === id);
+    if (!p) return;
+    setPrompt((cur) => cur.split(tokenOf(p)).join('').replace(/ {2,}/g, ' '));
+    box.current?.focus();
+  };
   const [menu, setMenu] = useState<'add' | 'model' | 'mode' | null>(null);
   const escArmed = useEscArmed();
   useEffect(() => {
@@ -661,6 +684,7 @@ export function PromptBox({
   // stops the run so the line goes now.
   const send = async () => {
     const text = prompt.trim();
+    const full = expandPastes(text, pastes);
     if (busy && !text && queued > 0 && onStop) return onStop();
     if (!text || sending || closed) return;
     if (files.uploading) return toast('Wait for the files to finish uploading.');
@@ -668,7 +692,7 @@ export function PromptBox({
     if (busy) {
       if (!onQueue) return toast('A run is in progress. Send this when it ends, or stop it.');
       onQueue({
-        prompt: text,
+        prompt: full,
         attachments: files.ids.length ? files.ids : undefined,
         model: prefs.model,
         effort: prefs.effort,
@@ -676,6 +700,7 @@ export function PromptBox({
         ultracode: prefs.ultracode || undefined,
       });
       setPrompt('');
+      setPastes([]);
       files.clear();
       try {
         localStorage.removeItem(draftKey);
@@ -691,7 +716,7 @@ export function PromptBox({
     const tide = new Promise((r) => setTimeout(r, reduce ? 0 : 650));
     try {
       await onSend({
-        prompt: text,
+        prompt: full,
         attachments: files.ids.length ? files.ids : undefined,
         model: prefs.model,
         effort: prefs.effort,
@@ -710,6 +735,7 @@ export function PromptBox({
         return;
       }
       setPrompt('');
+      setPastes([]);
       files.clear();
       setSending(false);
       setSentCount((n) => n + 1);
@@ -802,6 +828,7 @@ export function PromptBox({
           <Sea state={sea} rest={0.3} />
         </div>
         <AttachmentTray items={files.items} remove={files.remove} />
+        <PasteTray pastes={pastes} remove={removePaste} />
         {slash !== null && slashHits.length > 0 && (
           <ul className="mention slash" role="listbox" aria-label="Commands">
             {slashHits.map((c, i) => (
@@ -874,6 +901,20 @@ export function PromptBox({
           }
           onKeyDown={onKey}
           onPaste={(e) => {
+            // A long text becomes a token; the agent still gets all of it.
+            const text = e.clipboardData.files.length === 0 ? e.clipboardData.getData('text/plain') : '';
+            if (text && shouldCollapse(text) && !sending && !closed) {
+              e.preventDefault();
+              const p = { id: nextId(pastesAll), text };
+              const el = e.currentTarget;
+              const token = tokenOf(p);
+              const next = el.value.slice(0, el.selectionStart) + token + el.value.slice(el.selectionEnd);
+              const at = el.selectionStart + token.length;
+              setPastes([...pastes, p]);
+              setPrompt(next);
+              setTimeout(() => el.setSelectionRange(at, at), 0);
+              return;
+            }
             // A screenshot or a copied file is attached; text pastes as text.
             if (e.clipboardData.files.length === 0 || sending || closed) return;
             e.preventDefault();

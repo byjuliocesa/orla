@@ -1077,3 +1077,119 @@
     animation: none;
   }
 }
+
+/* Long pasted texts: a chip each, above the prompt, like the attached files. */
+.paste-tray {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 6px 10px 0;
+  padding: 0;
+  list-style: none;
+}
+.paste {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  animation: nc-rise 260ms var(--ease-out) both;
+}
+.paste[data-open] {
+  flex-basis: 100%;
+}
+.paste-chip {
+  display: inline-flex;
+  align-items: stretch;
+  align-self: flex-start;
+  max-width: 100%;
+  border-radius: 8px;
+  background: var(--raise);
+}
+.paste-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 30px;
+  padding: 0 8px 0 8px;
+  border-radius: 8px 0 0 8px;
+  font-size: 12.5px;
+  color: var(--text);
+  transition: background-color 120ms var(--ease-out);
+}
+.paste-open:hover,
+.paste-open:focus-visible {
+  background: var(--hover);
+}
+.paste-open .chevron {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  color: var(--dim);
+}
+.paste-open:is(:hover, :focus-visible) .chevron {
+  translate: 1.5px 0;
+}
+.paste-open[aria-expanded='true']:is(:hover, :focus-visible) .chevron {
+  translate: 0 1.5px;
+}
+.paste-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.paste-meta {
+  flex: none;
+  color: var(--faint);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.paste-remove {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  border-radius: 0 8px 8px 0;
+  color: var(--dim);
+  transition:
+    background-color 120ms var(--ease-out),
+    color 120ms var(--ease-out);
+}
+.paste-remove svg {
+  width: 10px;
+  height: 10px;
+  stroke-width: 2.2;
+  transition: transform 160ms var(--ease-out);
+}
+.paste-remove:is(:hover, :focus-visible) {
+  background: var(--fail-ground);
+  color: var(--fail-text);
+}
+.paste-remove:is(:hover, :focus-visible) svg {
+  transform: rotate(90deg);
+}
+.paste-text {
+  margin: 0;
+  max-height: min(200px, 30dvh);
+  overflow: auto;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--output-text);
+  font-size: 12px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media (prefers-reduced-motion: reduce) {
+  .paste,
+  .paste-remove svg,
+  .paste-open .chevron {
+    animation: none;
+    transition: none;
+  }
+}
+.nc-box[data-sending] .paste-tray {
+  opacity: 0;
+}

@@ -27,6 +27,9 @@ You may be running inside an Orla session right now: `ORLA_RUN` in your environm
   "Esc again to stop" over the prompt. The Stop button stops at once.
 - In the timeline, a command's output shows its last lines; *Show all N lines* opens the rest in
   a box that scrolls inside (at most half the screen high), and *Show only the end* folds it back.
+- A long text pasted into the prompt (6 lines or more, or 1000 characters) becomes a token such as
+  `[Pasted text #1 +11 lines]`, with a chip above the prompt that shows the text or removes it.
+  The agent gets the whole text where the token stands; deleting the token drops the paste.
 - A permission prompt reaches the owner in Orla, in the browser or with `orla approve`. A request
   nobody answers is denied after 10 minutes. The request says the permission mode its message
   was sent in (`permission_mode`), so an automation can answer the ones of a given mode.
