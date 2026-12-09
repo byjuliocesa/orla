@@ -25,6 +25,8 @@ You may be running inside an Orla session right now: `ORLA_RUN` in your environm
   every message.
 - Esc stops a running session only when pressed twice within 3 seconds; the first press shows
   "Esc again to stop" over the prompt. The Stop button stops at once.
+- In the timeline, a command's output shows its last lines; *Show all N lines* opens the rest in
+  a box that scrolls inside (at most half the screen high), and *Show only the end* folds it back.
 - A permission prompt reaches the owner in Orla, in the browser or with `orla approve`. A request
   nobody answers is denied after 10 minutes. The request says the permission mode its message
   was sent in (`permission_mode`), so an automation can answer the ones of a given mode.

@@ -1467,7 +1467,8 @@ button:has(.i-lid):is(:hover, :focus-visible):not(:disabled) svg {
 /* Output keeps its columns and scrolls sideways; commands and diffs wrap, to be read whole. */
 .output {
   margin: 0;
-  max-height: 360px;
+  /* Never more than half the screen, so a long output scrolls inside its box on a phone too. */
+  max-height: min(360px, 50dvh);
   overflow: auto;
   padding: 10px 12px;
   border-radius: var(--radius-sm);
@@ -1494,8 +1495,23 @@ button:has(.i-lid):is(:hover, :focus-visible):not(:disabled) svg {
 
 .output-more {
   align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font-size: 12px;
   color: var(--accent);
+}
+
+.output-more .chevron {
+  width: 12px;
+  height: 12px;
+}
+
+.output-more:is(:hover, :focus-visible) .chevron {
+  translate: 1.5px 0;
+}
+.output-more[aria-expanded='true']:is(:hover, :focus-visible) .chevron {
+  translate: 0 1.5px;
 }
 
 .output-more:hover {
@@ -1517,11 +1533,11 @@ button:has(.i-lid):is(:hover, :focus-visible):not(:disabled) svg {
 
 .output.cmd {
   color: var(--text);
-  max-height: 220px;
+  max-height: min(220px, 35dvh);
 }
 
 .output.diff {
-  max-height: 260px;
+  max-height: min(260px, 40dvh);
 }
 
 .output.diff .del {

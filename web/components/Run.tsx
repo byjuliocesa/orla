@@ -478,12 +478,14 @@ function Output({ text, failed, truncated, interrupted }: { text: string; failed
   const [all, setAll] = useState(false);
   if (!text) return <p className="output-note">No output.</p>;
   const lines = text.replace(/\n+$/, '').split('\n');
-  const cut = !all && lines.length > tailLines;
+  const long = lines.length > tailLines;
+  const cut = !all && long;
   return (
     <>
-      {cut && (
-        <button className="output-more" onClick={() => setAll(true)}>
-          Show all {lines.length} lines
+      {long && (
+        <button className="output-more" aria-expanded={all} onClick={() => setAll(!all)}>
+          <ChevronRight />
+          {all ? 'Show only the end' : `Show all ${lines.length} lines`}
         </button>
       )}
       <pre className="output" data-fail={failed}>
