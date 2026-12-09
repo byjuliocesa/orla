@@ -1039,3 +1039,41 @@
   font-size: 12.5px;
   color: var(--faint);
 }
+
+/* The first Esc of two: a short note over the box's top edge, until the second or 3 seconds. */
+.nc-esc {
+  position: absolute;
+  right: 12px;
+  bottom: calc(100% + 8px);
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  background: var(--raise);
+  color: var(--text);
+  font-size: 12px;
+  box-shadow: inset 0 0 0 1px rgba(var(--sea-crest), 0.1);
+  animation: nc-esc-in 160ms var(--ease-out);
+}
+.nc-esc svg {
+  width: 12px;
+  height: 12px;
+  color: var(--wait);
+}
+.nc-esc svg rect {
+  fill: currentColor;
+  stroke: none;
+}
+@keyframes nc-esc-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nc-esc {
+    animation: none;
+  }
+}

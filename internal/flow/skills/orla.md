@@ -23,6 +23,8 @@ You may be running inside an Orla session right now: `ORLA_RUN` in your environm
   skill's SKILL.md goes whole into the instructions of every message of that session, so the
   agent works by it from the start without choosing to open it. It costs that much context in
   every message.
+- Esc stops a running session only when pressed twice within 3 seconds; the first press shows
+  "Esc again to stop" over the prompt. The Stop button stops at once.
 - A permission prompt reaches the owner in Orla, in the browser or with `orla approve`. A request
   nobody answers is denied after 10 minutes. The request says the permission mode its message
   was sent in (`permission_mode`), so an automation can answer the ones of a given mode.

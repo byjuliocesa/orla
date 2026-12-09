@@ -1,6 +1,7 @@
 import '@/styles/new-chat.css';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { api, ApiError } from '@/lib/api';
+import { escReset, escToStop, useEscArmed } from '@/lib/escstop';
 import { AttachmentTray, useAttachments } from './Attachments';
 import { Check, ChevronRight, FileIcon, FolderIcon, Paperclip, Plus, Send, Stop } from './Icons';
 import { Tooltip } from './Tooltip';
@@ -449,6 +450,10 @@ export function PromptBox({
     } catch {}
   }, [prompt, draftKey]);
   const [menu, setMenu] = useState<'add' | 'model' | 'mode' | null>(null);
+  const escArmed = useEscArmed();
+  useEffect(() => {
+    if (!busy) escReset();
+  }, [busy]);
   const files = useAttachments(`${draftKey}.files`);
   const picker = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
@@ -718,6 +723,7 @@ export function PromptBox({
   };
 
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key !== 'Escape' && !['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) escReset();
     if (slash !== null && slashHits.length > 0) {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault();
@@ -759,7 +765,7 @@ export function PromptBox({
       void send();
     } else if (e.key === 'Escape' && busy && onStop && !menu) {
       e.preventDefault();
-      onStop();
+      escToStop(onStop);
     } else if (e.key === 'Tab' && e.shiftKey && !sending) {
       e.preventDefault();
       const i = MODES.findIndex((m) => m.id === mode);
@@ -878,6 +884,12 @@ export function PromptBox({
           readOnly={sending}
           disabled={Boolean(closed)}
         />
+        {escArmed && busy && !menu && (
+          <div className="nc-esc" role="status">
+            <Stop />
+            Esc again to stop
+          </div>
+        )}
         {!closed && (
           <div className="nc-bar">
             <div className="nc-anchor">
@@ -932,7 +944,7 @@ export function PromptBox({
             <span className="nc-grow" />
             <UsageRing refreshKey={sentCount} />
             {busy && onStop && !prompt.trim() ? (
-              <Tooltip label="Stop · Esc" side="top">
+              <Tooltip label="Stop · Esc twice" side="top">
                 <button type="button" className="nc-send nc-stop" onClick={onStop} aria-label="Stop">
                   <Stop />
                 </button>

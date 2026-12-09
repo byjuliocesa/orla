@@ -3,6 +3,7 @@ import { Loader } from './Loader';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
 import { folderName, isHome, sessionName } from '@/lib/format';
+import { escToStop } from '@/lib/escstop';
 import { useNow, useReview, useSessionTimeline } from '@/lib/hooks';
 import type { Session } from '@/lib/types';
 import { ChangesView } from './Changes';
@@ -215,7 +216,7 @@ export function SessionView({
       const el = document.activeElement;
       if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement) return;
       if (document.querySelector('dialog[open], [role="menu"], [role="dialog"]')) return;
-      void cancel();
+      escToStop(() => void cancel());
     };
     addEventListener('keydown', on);
     return () => removeEventListener('keydown', on);
@@ -473,7 +474,7 @@ function Composer({
       <PromptBox
         key={session.id}
         draftKey={`orla.draft.${session.id}`}
-        placeholder={inTerminal ? 'The agent is working in its terminal' : busy ? (queued > 0 ? 'Enter to stop and send the queued message' : 'Enter to queue, Esc to stop') : 'Reply'}
+        placeholder={inTerminal ? 'The agent is working in its terminal' : busy ? (queued > 0 ? 'Enter to stop and send the queued message' : 'Enter to queue, Esc twice to stop') : 'Reply'}
         onSend={send}
         busy={busy}
         closed={closed || undefined}
