@@ -177,10 +177,16 @@ func (w *WhatsApp) Send(ctx context.Context, text string) error { return w.SendF
 // SendFrom writes text to the owner on behalf of a session, which then hears the owner's replies
 // that quote it. An empty session is Orla itself.
 func (w *WhatsApp) SendFrom(ctx context.Context, session, text string) error {
+	return w.sendQuoting(ctx, session, text, "")
+}
+
+// sendQuoting is SendFrom that quotes a message ("whatsapp:<id>") when replyTo is not empty, so
+// the owner sees which of his messages it answers.
+func (w *WhatsApp) sendQuoting(ctx context.Context, session, text, replyTo string) error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	text = clip(w.labeled(ctx, session, text))
-	id, err := w.Hub.Send(ctx, text, "")
+	id, err := w.Hub.Send(ctx, text, replyTo)
 	if err == nil && id != "" {
 		w.remember(id, session, text)
 	}
@@ -423,9 +429,10 @@ func (w *WhatsApp) serve(ctx context.Context, p pendingAnswer, restarted bool) {
 	w.reply(ctx, p, text)
 }
 
-// say sends the owner a notice in the session that owes the answer; the message stays owed.
+// say sends the owner a notice in the session that owes the answer, quoting the message it
+// answers; the message stays owed.
 func (w *WhatsApp) say(ctx context.Context, p pendingAnswer, text string) {
-	if err := w.SendFrom(ctx, p.Session, text); err != nil {
+	if err := w.sendQuoting(ctx, p.Session, text, p.ID); err != nil {
 		w.Log.Warn("whatsapp notice", "err", err)
 	}
 }

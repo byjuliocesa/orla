@@ -60,7 +60,9 @@ You may be running inside an Orla session right now: `ORLA_RUN` in your environm
   lines) and to read the `whatsapp-julio` skill. A run that failed or was stopped says so after its text. Whatever a session writes
   the owner starts with the session's name (its title, else its folder) on its own bold line, and
   Orla's own messages have none. A message that finds its session busy gets "Recebi a sua
-  mensagem…" and runs when the session is free. A message the owner sent more than 5 minutes ago
+  mensagem…" and runs when the session is free. The answer and that notice are replies that quote
+  the owner's message they answer (each of several in flight quotes its own); what a session
+  sends on its own with `POST /v1/whatsapp/send` quotes nothing. A message the owner sent more than 5 minutes ago
   (it came late, after an outage) is answered, and the agent is told when it was sent. An answer
   still owed when Orla stops is kept in `whatsapp.pending.json`; after the restart it comes from
   the run that resumes the message, or says the session did not resume it. An event the hub

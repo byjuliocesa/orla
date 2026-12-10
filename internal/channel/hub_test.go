@@ -210,3 +210,89 @@ func TestStatusReadsTheHub(t *testing.T) {
 		t.Fatalf("offline = %+v", st)
 	}
 }
+
+// The answer and the queue notice quote the owner's message they answer; with two of his messages
+// in flight, each answer quotes its own. A session's own message (SendFrom) quotes nothing.
+func TestAnswersQuoteTheOwnerMessageTheyAnswer(t *testing.T) {
+	f := &fakeHub{online: true}
+	starts := make(chan [2]string, 4)
+	w, bus := newTestWhatsApp(t, f.start(t), starts)
+
+	w.Deliver(context.Background(), HubEvent{Type: "message", ID: "whatsapp:A", Kind: "command", Text: "um"})
+	w.Deliver(context.Background(), HubEvent{Type: "message", ID: "whatsapp:B", Kind: "command", Text: "dois"})
+	<-starts
+	<-starts
+	// Both run in ses_main as run_1 and run_2 (which is which depends on scheduling): wait until
+	// each owes its run, then finish each with a text that names its run.
+	owed := map[string]string{}
+	for end := time.Now().Add(2 * time.Second); len(owed) < 2; {
+		if time.Now().After(end) {
+			t.Fatalf("runs not started: %v", owed)
+		}
+		w.mu.Lock()
+		for _, p := range w.pending {
+			if p.Run != "" {
+				owed[p.Run] = p.ID
+			}
+		}
+		w.mu.Unlock()
+		time.Sleep(5 * time.Millisecond)
+	}
+	publish(t, bus, "ses_main", "run_1", events.MessageAssistant, text("resposta run_1"))
+	publish(t, bus, "ses_main", "run_1", events.RunFinished, map[string]any{"status": "done"})
+	publish(t, bus, "ses_main", "run_2", events.MessageAssistant, text("resposta run_2"))
+	publish(t, bus, "ses_main", "run_2", events.RunFinished, map[string]any{"status": "done"})
+
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		f.mu.Lock()
+		got := map[string]string{}
+		for _, m := range f.sent {
+			got[m["text"]] = m["reply_to"]
+		}
+		f.mu.Unlock()
+		if got["resposta run_1"] != "" && got["resposta run_2"] != "" {
+			if got["resposta run_1"] == got["resposta run_2"] {
+				t.Fatalf("both answers quote %q", got["resposta run_1"])
+			}
+			for run, id := range owed {
+				if got["resposta "+run] != id {
+					t.Errorf("%s answer quotes %q, want %q", run, got["resposta "+run], id)
+				}
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("answers not sent: %v", got)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	if err := w.SendFrom(context.Background(), "ses_card", "por conta própria"); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.last(); got["reply_to"] != "" {
+		t.Fatalf("a session's own message quoted %q", got["reply_to"])
+	}
+}
+
+// The notice that the session is busy quotes the message too.
+func TestQueueNoticeQuotesTheOwnerMessage(t *testing.T) {
+	f := &fakeHub{online: true}
+	w, _ := newTestWhatsApp(t, f.start(t), nil)
+	w.Busy = errors.New("busy")
+	w.Start = func(context.Context, string, string) (string, error) { return "", w.Busy }
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go w.serve(ctx, pendingAnswer{ID: "whatsapp:Q1", Session: "ses_main", Prompt: "p"}, false)
+	deadline := time.Now().Add(2 * time.Second)
+	for f.last()["reply_to"] != "whatsapp:Q1" {
+		if time.Now().After(deadline) {
+			t.Fatalf("notice not quoting; last = %v", f.last())
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if !strings.Contains(f.last()["text"], "Recebi a sua mensagem") {
+		t.Fatalf("notice = %q", f.last()["text"])
+	}
+}
