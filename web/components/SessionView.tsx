@@ -223,8 +223,9 @@ export function SessionView({
   });
 
   // Page Up and Page Down move the timeline from anywhere, the prompt included, so it can be read
-  // without the mouse; Ctrl+Home and Ctrl+End jump to its ends outside text fields. A prompt
-  // long enough to scroll keeps the keys for itself.
+  // without the mouse; Ctrl+Home and Ctrl+End jump to its ends, and the arrow keys nudge it, outside
+  // text fields. A prompt long enough to scroll keeps Page Up and Page Down for itself. The arrows
+  // need this: the browser scrolls only the focused area, and a focused button is not inside the feed.
   useEffect(() => {
     if (tab !== 'timeline') return;
     const on = (e: KeyboardEvent) => {
@@ -239,6 +240,9 @@ export function SessionView({
         // At the top, Page Up draws the older messages, as the "Show earlier" link does.
         if (e.key === 'PageUp' && el.scrollTop < 4 && hiddenRef.current) return showEarlierRef.current();
         el.scrollBy({ top: (e.key === 'PageUp' ? -1 : 1) * el.clientHeight * 0.85, behavior: 'smooth' });
+      } else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !field && !e.ctrlKey && !e.shiftKey) {
+        e.preventDefault();
+        el.scrollBy({ top: (e.key === 'ArrowUp' ? -1 : 1) * 64 });
       } else if (e.ctrlKey && !field && (e.key === 'Home' || e.key === 'End')) {
         e.preventDefault();
         el.scrollTo({ top: e.key === 'Home' ? 0 : el.scrollHeight, behavior: 'smooth' });

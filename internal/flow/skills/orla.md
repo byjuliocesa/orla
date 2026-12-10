@@ -83,7 +83,9 @@ You may be running inside an Orla session right now: `ORLA_RUN` in your environm
 - The timeline draws a session's newest 20 messages; "Show earlier" at the top adds 20 more, and a
   chapter link draws back as far as its message. A long session stays fast to type in.
   Page Up and Page Down scroll the timeline from anywhere, the prompt included (Page Up at the top
-  draws the earlier messages); Ctrl+Home and Ctrl+End jump to its ends outside text fields.
+  draws the earlier messages); Ctrl+Home and Ctrl+End jump to its ends, and the Up and Down arrows
+  scroll it in small steps (64px), outside text fields, selects and contenteditable. Without this
+  the browser scrolls only the focused area, so with nothing focused the arrows did nothing.
   A code block in a message scrolls sideways inside its box and has a *Copy* button (shown on
   hover, always on touch screens) that copies the whole block and says *Copied*.
 - The right panel's Context section shows how full the session's context window is (and, folded,
