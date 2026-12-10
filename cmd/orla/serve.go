@@ -123,7 +123,7 @@ func serve(args []string) error {
 	requests, endRequests := context.WithCancel(context.Background())
 	defer endRequests()
 	whatsapp := &channel.WhatsApp{
-		DBPath: filepath.Join(*dataDir, "whatsapp.db"), Bus: bus, Log: log, Busy: session.ErrBusy,
+		Dir: *dataDir, Hub: &channel.Hub{Path: filepath.Join(*dataDir, "comms-hub.json")}, Bus: bus, Log: log, Busy: session.ErrBusy,
 		// What a message from a session is labeled with: its title, else its folder.
 		Title: func(ctx context.Context, sid string) string {
 			s, err := db.Session(ctx, sid)
@@ -176,11 +176,8 @@ func serve(args []string) error {
 	}
 
 	failed := make(chan error, 1)
-	go func() {
-		if err := whatsapp.Open(context.Background()); err != nil {
-			log.Warn("whatsapp", "err", err)
-		}
-	}()
+	// What WhatsApp kept is loaded before the hub can deliver, and owed answers go on.
+	whatsapp.Open(context.Background())
 	go func() {
 		// What was on when Orla stopped runs again, once the API it talks to is up.
 		time.Sleep(500 * time.Millisecond)

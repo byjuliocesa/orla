@@ -37,34 +37,40 @@ You may be running inside an Orla session right now: `ORLA_RUN` in your environm
   was sent in (`permission_mode`), so an automation can answer the ones of a given mode.
 - A run that Orla's restart cut midway starts again by itself in the same session, with its mode
   and model, told to go on from where it stopped. Runs typed in a terminal are left alone.
-- WhatsApp (Library › WhatsApp): the agent's own number, linked by a pairing code. Messages from the
-  owner's number run in the session picked there, in auto mode, and its answer goes back; nobody
-  else's do anything. To reach the owner, `POST /v1/whatsapp/send` with
-  `{"text": "...", "session": "$ORLA_SESSION"}` (409 when the number is not paired or there is
-  no owner). Every run has its session id in `ORLA_SESSION`; naming it makes the owner's reply
-  that quotes the message run in that session, with the quoted text, and its answer go back.
-  An owner's message that quotes nothing a session wrote runs in the session picked there. `GET /v1/whatsapp` says if it is connected.
+- WhatsApp (Library › WhatsApp) goes through comms-hub (http://127.0.0.1:4420, systemd --user
+  `comms-hub`), which owns the connection and the owner's number; Orla is registered there as
+  `orla`, tag `[Orla]`, and keeps no connection of its own. The hub's address and token are in
+  `~/.local/share/orla/comms-hub.json`; never print the token. The hub delivers on `POST
+  /v1/hub/events`, which takes only the hub's token. The owner reaches Orla by replying to a
+  message Orla sent or by starting with `[Orla]`; anything else the hub answers itself, asking
+  for the tag. Those messages run in the session picked there, in auto mode, and its answer goes
+  back through the hub. To reach the owner, `POST /v1/whatsapp/send` with
+  `{"text": "...", "session": "$ORLA_SESSION"}` (409 when the hub is down or its WhatsApp is
+  offline, or it has no owner). What arrives reads `[Orla] *<session name>*` and the text. Every
+  run has its session id in `ORLA_SESSION`; naming it makes the owner's reply that quotes the
+  message run in that session, with the quoted text, and its answer go back (Orla keeps which
+  session sent each message in `whatsapp.sent.json`, the latest 500). An owner's message that
+  quotes nothing a session wrote runs in the session picked there. `GET /v1/whatsapp` says if
+  the hub is connected (`connected`, `hub`, `note`).
   WhatsApp runs keep the model and effort the session last ran with.
   An owner's answer is every text the agent wrote him in that run, in order, with a repeated text
   sent once: a second turn (a Stop hook asking for a rewrite) adds to the first answer, never
   replaces it. A run that failed or was stopped says so after its text. Whatever a session writes
   the owner starts with the session's name (its title, else its folder) on its own bold line, and
-  Orla's own messages have none. While a run works, the owner sees "digitando…"; a message that
-  finds its session busy gets "Recebi a sua mensagem…" and runs when the session is free. A
-  message the owner sent more than 5 minutes ago (it came late, after an outage) is answered, and
-  the agent is told when it was sent. An answer still owed when Orla stops is kept in
-  `whatsapp.db.pending.json` beside the device; after the restart it comes from the run that
-  resumes the message, or says the session did not resume it.
-  Messages from anyone else are kept and reach, as news and not orders, the session picked under
-  "Session other people's messages go to" (the owner's one when unset): it may answer
-  one with `POST /v1/whatsapp/reply` `{"message": "<id>", "text": "..."}`, which quotes it (services
-  that send notices, like a work tracker's bot, match the answer by the quote). `GET
-  /v1/whatsapp/inbox` lists the kept ones.
-  `{"to": "<number>", "text": "..."}` on `/v1/whatsapp/send` writes to a contact saved on the
-  agent's phone (403 for anyone else).
-  A message that came before Orla kept them (after a restart) is fetched with `POST
-  /v1/whatsapp/earlier` `{"message": "<a kept id>", "count": 20}`: the phone sends the earlier ones
-  of that chat, kept and listed in the inbox with `"old": true`, ready to be quoted.
+  Orla's own messages have none. A message that finds its session busy gets "Recebi a sua
+  mensagem…" and runs when the session is free. A message the owner sent more than 5 minutes ago
+  (it came late, after an outage) is answered, and the agent is told when it was sent. An answer
+  still owed when Orla stops is kept in `whatsapp.pending.json`; after the restart it comes from
+  the run that resumes the message, or says the session did not resume it. An event the hub
+  delivers twice (same id) runs once.
+  Messages from anyone else come from the hub as news, are kept, and reach, as news and not
+  orders, the session picked under "Session other people's messages go to" (the owner's one when
+  unset): it may answer one with `POST /v1/whatsapp/reply` `{"message": "whatsapp:<id>", "text":
+  "..."}`, which quotes it (services that send notices, like a work tracker's bot, match the
+  answer by the quote). `GET /v1/whatsapp/inbox` lists the kept ones.
+  Not available through the hub, answered with 501: `{"to": ...}` on `/v1/whatsapp/send`
+  (writing to a contact) and `POST /v1/whatsapp/earlier` (fetching older messages). The owner
+  sees no "digitando…" while a run works.
 - A session can start in a worktree of its own: a branch `orla/<name>` in a folder under
   `~/.local/share/orla/worktrees`. Its Changes tab commits, merges back and removes it. Discarded
   work goes to a git stash, never lost.
@@ -106,8 +112,8 @@ It lives in `~/.local/share/orla/library`:
 | `env/` | Environments; their values sealed in the same file |
 
 A red dot on Library in the sidebar, and on the affected tab, means something there is stopped
-and needs the owner; a yellow one asks for a look. Hovering it says why. Today: the agent's
-WhatsApp number was linked and is offline.
+and needs the owner; a yellow one asks for a look. Hovering it says why. Today: comms-hub, which
+carries WhatsApp, is down or its WhatsApp is offline.
 
 Library tabs:
 

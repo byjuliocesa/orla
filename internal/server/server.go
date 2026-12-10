@@ -47,7 +47,7 @@ type Deps struct {
 	Shelf *library.Manager
 	// Titler names a session from its first prompt; nil leaves sessions unnamed.
 	Titler func(ctx context.Context, prompt string) (string, error)
-	// WhatsApp carries messages between the agent's number and the owner; nil leaves it off.
+	// WhatsApp carries messages between Orla and the owner through comms-hub; nil leaves it off.
 	WhatsApp *channel.WhatsApp
 	// UI serves the web client at every path outside the API. Nil serves a note saying the
 	// binary was built without it.
@@ -149,8 +149,6 @@ func New(d Deps) http.Handler {
 	api.HandleFunc("GET /v1/prefs/{key}", s.getPref)
 	api.HandleFunc("GET /v1/whatsapp", s.getWhatsApp)
 	api.HandleFunc("PUT /v1/whatsapp", s.setWhatsApp)
-	api.HandleFunc("POST /v1/whatsapp/pair", s.pairWhatsApp)
-	api.HandleFunc("POST /v1/whatsapp/logout", s.logoutWhatsApp)
 	api.HandleFunc("POST /v1/whatsapp/send", s.sendWhatsApp)
 	api.HandleFunc("GET /v1/whatsapp/inbox", s.whatsappInbox)
 	api.HandleFunc("POST /v1/whatsapp/reply", s.replyWhatsApp)
@@ -189,6 +187,8 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("POST /auth/login", gate.Login)
 	mux.HandleFunc("POST /auth/logout", gate.Logout)
 	mux.HandleFunc("POST /hooks/claude", s.claudeHook)
+	// comms-hub delivers here with its own token, not Orla's.
+	mux.HandleFunc("POST /v1/hub/events", s.hubEvent)
 	mux.HandleFunc("/mcp/runs/{run}", s.runMCP)
 	ui := d.UI
 	if ui == nil {

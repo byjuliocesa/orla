@@ -19,8 +19,8 @@ export interface PendingInput {
 export function pendings(input: PendingInput): Pending[] {
   const out: Pending[] = [];
   const wa = input.whatsapp;
-  // A number that was linked and is not online: nothing reaches the agent or the owner.
-  if (wa?.phone && !wa.connected) out.push({ tab: 'whatsapp', level: 'fail', reason: wa.note || 'The agent’s WhatsApp is disconnected' });
+  // A hub Orla talks through that is down or offline: nothing reaches the agent or the owner.
+  if (wa?.hub && !wa.connected) out.push({ tab: 'whatsapp', level: 'fail', reason: wa.note || 'WhatsApp is offline in comms-hub' });
   return out;
 }
 

@@ -22,7 +22,7 @@ internal/engine/cli/ Engine A: the official coding CLIs
 internal/engine/loop/ Engine B: Orla's own agent loop
 internal/provider/   Model provider APIs for engine B
 internal/mcp/        MCP server the CLIs connect to
-internal/channel/    Chat channels
+internal/channel/    WhatsApp, through comms-hub
 internal/webui/      Serves the web client embedded in the binary
 web/                 The web client: React + Vite, built as static files
 ```
@@ -105,6 +105,14 @@ conflicting files, and remove it. Nothing is lost on the way: a discarded file a
 uncommitted work of a removed worktree go to a git stash, and a branch whose commits are not
 merged stays. This needs git 2.38 or later.
 
+WhatsApp goes through [comms-hub](https://github.com/byjuliocesa/comms-hub), which owns the
+connection and the owner's number; Orla keeps no WhatsApp connection of its own. Orla reads the
+hub's address and token from `~/.local/share/orla/comms-hub.json` (`{"url": "...", "token": "..."}`,
+mode 0600), writes the owner with `POST <url>/v1/send`, and takes what the hub delivers on
+`POST /v1/hub/events`, which accepts only that token. The owner's messages (a reply to one Orla
+sent, or one starting with `[Orla]`) run in a session; other people's arrive as news. Library ›
+WhatsApp shows whether the hub is connected and picks the sessions.
+
 To reach a server on another machine without exposing it, forward the port over SSH:
 `ssh -L 4410:127.0.0.1:4410 your-server`.
 
@@ -141,6 +149,13 @@ A request with the cookie that changes something must come from Orla's own pages
 | `GET /v1/sessions/{id}/merge` | What merging the worktree's branch into its base would do: commits ahead and behind, conflicts. |
 | `POST /v1/sessions/{id}/merge` | Merge it, in the work tree that has the base checked out. 409 with git's words when it cannot. |
 | `DELETE /v1/sessions/{id}/worktree` | Remove the session's worktree; uncommitted work goes to a stash, an unmerged branch stays. |
+| `GET /v1/whatsapp` | The sessions picked for WhatsApp, and whether comms-hub is up (`connected`, `hub`, `note`). |
+| `PUT /v1/whatsapp` | Pick them: `{"session": "...", "others": "..."}`. |
+| `POST /v1/whatsapp/send` | Write the owner through the hub: `{"text": "...", "session": "$ORLA_SESSION"}`. 409 when the hub is down or offline; 501 with `to`. |
+| `POST /v1/whatsapp/reply` | Answer, quoting it, a message someone else sent: `{"message": "whatsapp:<id>", "text": "..."}`. 404 when the hub never got it. |
+| `GET /v1/whatsapp/inbox` | Other people's messages Orla kept, newest last. |
+| `POST /v1/whatsapp/earlier` | 501: comms-hub does not fetch history. |
+| `POST /v1/hub/events` | comms-hub's token, not Orla's. What the hub delivers (contract version 1); any 2xx confirms. |
 | `GET /v1/terminals/{id}/stream` | WebSocket. Binary messages are terminal bytes both ways. Text messages are control: `{"type":"resize","cols":..,"rows":..}` from the client, `{"type":"exit","code":..}` from the server. |
 
 ## License

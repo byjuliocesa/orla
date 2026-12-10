@@ -1290,44 +1290,6 @@
   height: 14px;
 }
 
-/* The pairing code, big enough to read off one screen and type on another. */
-.wa-code {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  margin-top: 16px;
-  animation: toast-in 0.35s var(--ease-out);
-}
-.wa-code-value {
-  align-self: flex-start;
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 14px;
-  border: 1px solid var(--edge);
-  border-radius: var(--radius-sm);
-  background: var(--hover);
-  color: var(--text);
-  font-size: 22px;
-  letter-spacing: 0.18em;
-  transition: border-color 140ms var(--ease-out);
-}
-.wa-code-value:hover {
-  border-color: var(--accent);
-}
-.wa-code-value svg {
-  width: 15px;
-  height: 15px;
-  color: var(--dim);
-}
-.wa-steps {
-  margin: 0;
-  padding-left: 18px;
-  color: var(--dim);
-  font-size: 13px;
-  line-height: 1.6;
-}
-
 /* Connected or not, as a dot that breathes while it is. */
 .wa-state {
   display: inline-flex;
@@ -1383,14 +1345,6 @@
   overflow-y: auto;
 }
 
-/* Unlink leaves: its arrow steps out on hover. */
-.wa-unlink .i-move {
-  transition: transform 260ms var(--ease-out);
-}
-.wa-unlink:hover .i-move {
-  transform: translateX(1.5px);
-}
-
 /* The chat icon's dots stir in turn when its tab is pointed at. */
 .head-tab[data-icon='chat']:hover svg {
   transform: translateY(-1px);
@@ -1411,12 +1365,8 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .wa-state[data-on] i,
-  .head-tab[data-icon='chat']:hover .i-dot,
-  .wa-code {
+  .head-tab[data-icon='chat']:hover .i-dot {
     animation: none;
-  }
-  .wa-unlink .i-move {
-    transition: none;
   }
 }
 /* In a column the field keeps its own height; .sy-input grows only beside a button. */

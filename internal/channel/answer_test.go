@@ -3,7 +3,6 @@ package channel
 import (
 	"context"
 	"encoding/json"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -188,20 +187,20 @@ func TestAfterARestartAFinishedRunAnswersAtOnce(t *testing.T) {
 
 // What is owed survives a restart, and is forgotten once answered.
 func TestOwedAnswerSurvivesARestart(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "whatsapp.db")
-	w := &WhatsApp{DBPath: path}
-	p := pendingAnswer{ID: "OWN1", Session: "ses_a", Prompt: "[WhatsApp, from the owner] oi", Run: "run_1"}
+	dir := t.TempDir()
+	w := &WhatsApp{Dir: dir}
+	p := pendingAnswer{ID: "whatsapp:OWN1", Session: "ses_a", Prompt: "[WhatsApp, from the owner] oi", Run: "run_1"}
 	w.mark(p, false)
 
-	again := &WhatsApp{DBPath: path}
-	again.loadPending()
+	again := &WhatsApp{Dir: dir}
+	again.load("whatsapp.pending.json", &again.pending)
 	if len(again.pending) != 1 || again.pending[0] != p {
 		t.Fatalf("after restart = %+v", again.pending)
 	}
 
 	again.mark(p, true)
-	once := &WhatsApp{DBPath: path}
-	once.loadPending()
+	once := &WhatsApp{Dir: dir}
+	once.load("whatsapp.pending.json", &once.pending)
 	if len(once.pending) != 0 {
 		t.Fatalf("answered message still owed: %+v", once.pending)
 	}

@@ -3,7 +3,6 @@ package server
 import (
 	"errors"
 	"net/http"
-	"time"
 
 	"github.com/byjuliocesa/orla/internal/channel"
 )
@@ -47,35 +46,6 @@ func (s *Server) setWhatsApp(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, s.whatsapp.Status(r.Context()))
 }
 
-func (s *Server) pairWhatsApp(w http.ResponseWriter, r *http.Request) {
-	if s.whatsappOff(w) {
-		return
-	}
-	var body struct {
-		Phone string `json:"phone"`
-	}
-	if !decode(w, r, &body) {
-		return
-	}
-	code, err := s.whatsapp.Pair(r.Context(), body.Phone)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]string{"code": code})
-}
-
-func (s *Server) logoutWhatsApp(w http.ResponseWriter, r *http.Request) {
-	if s.whatsappOff(w) {
-		return
-	}
-	if err := s.whatsapp.Logout(r.Context()); err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-	writeJSON(w, http.StatusOK, s.whatsapp.Status(r.Context()))
-}
-
 // sendWhatsApp writes to the owner; sessions and automations use it to reach them.
 func (s *Server) sendWhatsApp(w http.ResponseWriter, r *http.Request) {
 	if s.whatsappOff(w) {
@@ -99,19 +69,12 @@ func (s *Server) sendWhatsApp(w http.ResponseWriter, r *http.Request) {
 	if body.Session == "" {
 		body.Session = r.Header.Get("X-Orla-Session")
 	}
-	send := func() error { return s.whatsapp.SendFrom(r.Context(), body.Session, body.Text) }
 	if body.To != "" {
-		send = func() error { return s.whatsapp.SendTo(r.Context(), body.To, body.Text) }
+		writeError(w, http.StatusNotImplemented, "writing to a contact is not available: comms-hub only writes to the owner, or replies to a message it received (POST /v1/whatsapp/reply)")
+		return
 	}
-	if err := send(); err != nil {
-		status := http.StatusBadGateway
-		switch {
-		case errors.Is(err, channel.ErrNotPaired) || errors.Is(err, channel.ErrNoOwner):
-			status = http.StatusConflict
-		case errors.Is(err, channel.ErrNotAContact):
-			status = http.StatusForbidden
-		}
-		writeError(w, status, err.Error())
+	if err := s.whatsapp.SendFrom(r.Context(), body.Session, body.Text); err != nil {
+		writeError(w, hubStatus(err), err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"sent": true})
@@ -141,42 +104,44 @@ func (s *Server) replyWhatsApp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.whatsapp.Reply(r.Context(), body.Message, body.Text); err != nil {
-		status := http.StatusBadGateway
-		switch {
-		case errors.Is(err, channel.ErrNoMessage):
-			status = http.StatusNotFound
-		case errors.Is(err, channel.ErrNotPaired):
-			status = http.StatusConflict
-		}
-		writeError(w, status, err.Error())
+		writeError(w, hubStatus(err), err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"sent": true})
 }
 
-// earlierWhatsApp asks the phone for the messages before a kept one, to answer one that came
-// before Orla kept them.
+// earlierWhatsApp asked the phone for older messages of a chat. comms-hub does not do that.
 func (s *Server) earlierWhatsApp(w http.ResponseWriter, r *http.Request) {
 	if s.whatsappOff(w) {
 		return
 	}
-	var body struct {
-		Message string `json:"message"`
-		// Chat and At name the anchor when Orla never kept it.
-		Chat  string    `json:"chat"`
-		At    time.Time `json:"at"`
-		Count int       `json:"count"`
+	writeError(w, http.StatusNotImplemented, "fetching earlier messages is not available: comms-hub does not ask the phone for history")
+}
+
+// hubStatus is the answer for what comms-hub said: 409 when it cannot send now, as when Orla had
+// the connection itself.
+func hubStatus(err error) int {
+	switch {
+	case errors.Is(err, channel.ErrNoMessage):
+		return http.StatusNotFound
+	case errors.Is(err, channel.ErrNotConnected), errors.Is(err, channel.ErrNoOwner), errors.Is(err, channel.ErrHubOff):
+		return http.StatusConflict
 	}
-	if !decode(w, r, &body) {
+	return http.StatusBadGateway
+}
+
+// hubEvent takes what comms-hub delivers. It is outside Orla's own token: the hub signs with the
+// token both share, which is the only one accepted here. Any 2xx confirms; the run goes on in
+// the background.
+func (s *Server) hubEvent(w http.ResponseWriter, r *http.Request) {
+	if s.whatsapp == nil || !s.whatsapp.Hub.Authorized(r.Header.Get("Authorization")) {
+		writeError(w, http.StatusUnauthorized, "unauthorized")
 		return
 	}
-	if err := s.whatsapp.Earlier(r.Context(), body.Message, body.Chat, body.At, body.Count); err != nil {
-		status := http.StatusBadGateway
-		if errors.Is(err, channel.ErrNoMessage) {
-			status = http.StatusNotFound
-		}
-		writeError(w, status, err.Error())
+	var e channel.HubEvent
+	if !decode(w, r, &e) {
 		return
 	}
-	writeJSON(w, http.StatusAccepted, map[string]bool{"asked": true})
+	s.whatsapp.Deliver(r.Context(), e)
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
