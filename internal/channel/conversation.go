@@ -351,10 +351,11 @@ func (w *WhatsApp) relay(ctx context.Context, m Message) {
 }
 
 // chatNote is how the agent is told an owner's WhatsApp message is a chat: its answer is read on
-// a phone, so it is short when the question is, and written once.
-const chatNote = "\n\nThis is a WhatsApp chat: answer the way a person answers in a chat, in natural " +
-	"text, with no fixed number of lines and no opening word such as \"pronto\". Write the answer " +
-	"once, in your final message."
+// a phone, so it is short, and written once.
+const chatNote = "\n\nThis is a WhatsApp chat: read the whatsapp-julio skill first. Answer short, " +
+	"up to 3 lines, straight to what the owner asked or decided, with no opening word such as " +
+	"\"pronto\". Write the answer once, in your final message; only the text after your last " +
+	"tool call is sent to him."
 
 // command turns the owner's message into an owed answer, kept on disk: in the session that wrote
 // the message it quotes, or else in the configured one. ok is false when there is nothing to run,

@@ -10,10 +10,12 @@ import (
 	"github.com/byjuliocesa/orla/internal/events"
 )
 
-// awaitAnswer follows a run to its end and returns what the agent wrote the owner in it: every
-// text of the main agent, in order, so a second turn (a Stop hook asking for a rewrite) adds to the
-// first answer instead of replacing it. Subagents' texts are left out. The run's own result
-// is only the fallback, when no text came.
+// awaitAnswer follows a run to its end and returns what the agent wrote the owner in it: the
+// texts of the main agent after its last tool call, the turn that closes the run. What it said
+// between tool calls ("Agora abre.") is narration and is left out. Texts are read from the events,
+// not from the run's result, so a Stop hook that makes the agent write again (a rewrite) cannot
+// swap the answer for its check text; a later text that contains an earlier one replaces it.
+// Subagents' texts are left out. The run's own result is only the fallback, when no text came.
 func (w *WhatsApp) awaitAnswer(ctx context.Context, session, run, prompt string, restarted bool) string {
 	ctx, cancel := context.WithTimeout(ctx, 6*time.Hour)
 	defer cancel()
@@ -54,6 +56,14 @@ func (w *WhatsApp) awaitAnswer(ctx context.Context, session, run, prompt string,
 				continue
 			}
 			switch e.Type {
+			case events.ToolCall:
+				var d struct {
+					ParentCall string `json:"parent_call"`
+				}
+				_ = json.Unmarshal(e.Data, &d)
+				if d.ParentCall == "" {
+					texts = nil // what came before the tool call was narration
+				}
 			case events.MessageAssistant:
 				var d struct {
 					Text       string `json:"text"`

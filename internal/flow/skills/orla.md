@@ -53,9 +53,11 @@ You may be running inside an Orla session right now: `ORLA_RUN` in your environm
   quotes nothing a session wrote runs in the session picked there. `GET /v1/whatsapp` says if
   the hub is connected (`connected`, `hub`, `note`).
   WhatsApp runs keep the model and effort the session last ran with.
-  An owner's answer is every text the agent wrote him in that run, in order, with a repeated text
-  sent once: a second turn (a Stop hook asking for a rewrite) adds to the first answer, never
-  replaces it. A run that failed or was stopped says so after its text. Whatever a session writes
+  An owner's answer is only the closing turn of the run: the main agent's texts after its last
+  tool call (what it said between tool calls is left out), read from the events and not from the
+  run's result, so a Stop hook that makes it write again cannot swap the answer for its check
+  text. With no text, the run's summary answers. The prompt asks for a short answer (up to 3
+  lines) and to read the `whatsapp-julio` skill. A run that failed or was stopped says so after its text. Whatever a session writes
   the owner starts with the session's name (its title, else its folder) on its own bold line, and
   Orla's own messages have none. A message that finds its session busy gets "Recebi a sua
   mensagem…" and runs when the session is free. A message the owner sent more than 5 minutes ago

@@ -56,9 +56,8 @@ func publish(t *testing.T, bus *events.Bus, session, run, typ string, data map[s
 
 func text(s string) map[string]any { return map[string]any{"text": s, "final": true} }
 
-// The answer to a question is every text the agent wrote in the run, in order. A Stop hook that
-// makes the agent write again used to replace the answer with the second text; now both are kept,
-// and what the second repeats is not sent twice.
+// The answer comes from the events, not the run's result. A Stop hook that makes the agent write
+// again adds its turn to the first answer; it does not replace it.
 func TestAnswerKeepsTheFirstAnswerWhenAStopHookMakesASecondTurn(t *testing.T) {
 	bus := events.NewBus(&memLog{})
 	w := &WhatsApp{Bus: bus}
@@ -82,6 +81,51 @@ func TestAnswerWithAStopHookKeepsDistinctTexts(t *testing.T) {
 	got := w.awaitAnswer(context.Background(), "ses_a", "run_1", "prompt", false)
 	if want := "Feito: subi a versão.\n\nChecagem: os testes passam."; got != want {
 		t.Fatalf("answer = %q, want %q", got, want)
+	}
+}
+
+// Only the turn that closes the run is the answer: what the agent said between tool calls is
+// narration and is not sent. Tool calls of subagents do not cut the answer.
+func TestAStopHookRewriteContainingTheFirstTextLeavesOneAnswer(t *testing.T) {
+	bus := events.NewBus(&memLog{})
+	w := &WhatsApp{Bus: bus}
+	publish(t, bus, "ses_a", "run_1", events.ToolCall, map[string]any{"name": "Bash"})
+	publish(t, bus, "ses_a", "run_1", events.MessageAssistant, text("O saldo é R$ 40."))
+	publish(t, bus, "ses_a", "run_1", events.MessageAssistant, text("O saldo é R$ 40. Conferi nas contas."))
+	publish(t, bus, "ses_a", "run_1", events.RunFinished, map[string]any{"status": "done", "summary": "ok"})
+
+	if got := w.awaitAnswer(context.Background(), "ses_a", "run_1", "p", false); got != "O saldo é R$ 40. Conferi nas contas." {
+		t.Fatalf("answer = %q", got)
+	}
+}
+
+func TestOnlyTheTextAfterTheLastToolCallIsSent(t *testing.T) {
+	bus := events.NewBus(&memLog{})
+	w := &WhatsApp{Bus: bus}
+	publish(t, bus, "ses_a", "run_1", events.MessageAssistant, text("Agora abre. Vejo o que veio."))
+	publish(t, bus, "ses_a", "run_1", events.ToolCall, map[string]any{"name": "Bash"})
+	publish(t, bus, "ses_a", "run_1", events.MessageAssistant, text("Escrevendo as migrations…"))
+	publish(t, bus, "ses_a", "run_1", events.ToolCall, map[string]any{"name": "Write"})
+	publish(t, bus, "ses_a", "run_1", events.MessageAssistant, text("Parte 1 da resposta."))
+	publish(t, bus, "ses_a", "run_1", events.ToolCall, map[string]any{"name": "Grep", "parent_call": "call_9"})
+	publish(t, bus, "ses_a", "run_1", events.MessageAssistant, text("Parte 2 da resposta."))
+	publish(t, bus, "ses_a", "run_1", events.RunFinished, map[string]any{"status": "done", "summary": "Conferi tudo."})
+
+	if got := w.awaitAnswer(context.Background(), "ses_a", "run_1", "p", false); got != "Parte 1 da resposta.\n\nParte 2 da resposta." {
+		t.Fatalf("answer = %q", got)
+	}
+}
+
+// With no text after the tool calls, the run's summary is still the fallback.
+func TestNoTextAfterTheLastToolCallFallsBackToTheSummary(t *testing.T) {
+	bus := events.NewBus(&memLog{})
+	w := &WhatsApp{Bus: bus}
+	publish(t, bus, "ses_a", "run_1", events.MessageAssistant, text("Vou ver."))
+	publish(t, bus, "ses_a", "run_1", events.ToolCall, map[string]any{"name": "Bash"})
+	publish(t, bus, "ses_a", "run_1", events.RunFinished, map[string]any{"status": "done", "summary": "Feito."})
+
+	if got := w.awaitAnswer(context.Background(), "ses_a", "run_1", "p", false); got != "Feito." {
+		t.Fatalf("answer = %q", got)
 	}
 }
 
