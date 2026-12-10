@@ -89,6 +89,7 @@ func (m *Manager) Status(ctx context.Context) (Status, error) {
 	if err := os.MkdirAll(m.Root, 0o755); err != nil {
 		return s, err
 	}
+	m.linkConfig()
 	entries, err := Entries(m.Root, m.Home)
 	if err != nil {
 		return s, err
@@ -187,6 +188,7 @@ func (m *Manager) Connect(ctx context.Context, remote string) error {
 				return err
 			}
 			m.done(nil)
+			m.linkConfig()
 			_, err = Entries(m.Root, m.Home)
 			return err
 		}
@@ -274,11 +276,19 @@ func (m *Manager) syncLocked(ctx context.Context, first bool) (err error) {
 	if _, err = Entries(m.Root, m.Home); err != nil {
 		return err
 	}
+	m.linkConfig()
 	// What another machine changed in the MCP servers reaches Claude here.
 	if err := m.ApplyMCP(ctx); err != nil && m.Log != nil {
 		m.Log.Warn("library mcp", "err", err)
 	}
 	return nil
+}
+
+// linkConfig links Claude's setup; a failure there is logged and never stops the skills.
+func (m *Manager) linkConfig() {
+	if err := LinkConfig(m.Root, m.Home); err != nil && m.Log != nil {
+		m.Log.Warn("library config", "err", err)
+	}
 }
 
 // ConflictError lists the files both sides changed.
@@ -542,6 +552,7 @@ Skills, flows and automations that travel with Orla to every machine.
 - claude/, codex/: skills only that agent loads
 - automations/: Orla's automations
 - sessions/: conversations saved from Orla, to open on another machine
+- config/claude/: optional; Claude Code's CLAUDE.md, settings, hooks and memories
 
 Connect this repository in Orla, under Library > Sync, on each machine.
 `), 0o644)

@@ -110,6 +110,15 @@ It lives in `~/.local/share/orla/library`:
 | `sessions/` | Conversations saved to open on another machine |
 | `mcp/` | MCP servers; their keys sealed in `secrets.age` |
 | `env/` | Environments; their values sealed in the same file |
+| `config/claude/` | Claude Code's own setup: `CLAUDE.md`, `settings.json`, `hooks/` and every project's `memory/`, linked back into `~/.claude` |
+
+`config/claude/` is opt-in: Orla links it only when the folder exists, and never creates it.
+Memories are kept by project folder relative to home (`memory/~` is the home, `memory/~-work-api`
+is `~/work/api`), so they follow to a machine with another home; projects outside home stay
+local. What this machine had before is adopted when the library lacks it; when both have it, the
+library's wins and the old one stays beside it as `<name>.orla-<time>`. If Claude rewrites
+`settings.json` over the link, the next sync takes the new file and links it again.
+`settings.json` goes in plain text, so the library repository must stay private.
 
 A red dot on Library in the sidebar, and on the affected tab, means something there is stopped
 and needs the owner; a yellow one asks for a look. Hovering it says why. Today: comms-hub, which
