@@ -500,8 +500,15 @@ button .i-pen,
 button .i-plus,
 button .i-sync,
 button .i-key,
-button .i-pin {
+button .i-pin,
+button .i-copy {
   transition: transform 260ms var(--ease-out);
+}
+button .i-copy {
+  transform-box: fill-box;
+}
+button:is(:hover, :focus-visible):not(:disabled) .i-copy {
+  transform: translate(1px, 1px);
 }
 button .i-pin {
   transform-box: fill-box;
@@ -559,7 +566,8 @@ button:has(.i-lid):is(:hover, :focus-visible):not(:disabled) svg {
   button .i-pen,
   button .i-plus,
   button .i-sync,
-  button .i-key {
+  button .i-key,
+  button .i-copy {
     transition: none;
   }
 }

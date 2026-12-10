@@ -84,6 +84,8 @@ You may be running inside an Orla session right now: `ORLA_RUN` in your environm
   chapter link draws back as far as its message. A long session stays fast to type in.
   Page Up and Page Down scroll the timeline from anywhere, the prompt included (Page Up at the top
   draws the earlier messages); Ctrl+Home and Ctrl+End jump to its ends outside text fields.
+  A code block in a message scrolls sideways inside its box and has a *Copy* button (shown on
+  hover, always on touch screens) that copies the whole block and says *Copied*.
 - The right panel's Context section shows how full the session's context window is (and, folded,
   its size), then the tokens the session used: in all, in the last message, read again from cache,
   read new and written. The window is Claude Code's own: `CLAUDE_CODE_AUTO_COMPACT_WINDOW` in the

@@ -207,6 +207,85 @@
   overflow-x: auto;
   line-height: 1.55;
 }
+/* A fenced block: the box stays in the column and the code scrolls inside it; the copy button
+   stays put while it does. */
+.code-block {
+  position: relative;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0 0 0.8em;
+}
+.code-block pre {
+  margin: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  white-space: pre;
+}
+.code-block pre:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.code-copy {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px 0 6px;
+  border-radius: var(--radius-sm);
+  background: var(--raise);
+  color: var(--dim);
+  font-size: 12px;
+  opacity: 0;
+  transition:
+    opacity 160ms var(--ease-out),
+    background-color 120ms var(--ease-out),
+    color 120ms var(--ease-out);
+}
+.code-block:hover .code-copy,
+.code-copy:focus-visible,
+.code-copy[data-done] {
+  opacity: 1;
+}
+@media (hover: none) {
+  .code-copy {
+    opacity: 1;
+  }
+}
+.code-copy:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.code-copy:active {
+  transform: scale(0.96);
+}
+.code-copy[data-done] {
+  color: var(--accent);
+}
+.code-copy svg {
+  width: 14px;
+  height: 14px;
+}
+.code-copy .i-check {
+  stroke-dasharray: 1;
+  animation: check-draw 260ms var(--ease-out) both;
+}
+@keyframes check-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .code-copy .i-check {
+    animation: none;
+  }
+}
 .md pre code {
   padding: 0;
   background: none;

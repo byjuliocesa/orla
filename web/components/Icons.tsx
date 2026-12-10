@@ -29,7 +29,7 @@ export const ChevronRight = () => (
 );
 export const Check = () => (
   <Icon>
-    <path d="M3.5 8.5 6.5 11.5 12.5 4.5" />
+    <path className="i-check" pathLength="1" d="M3.5 8.5 6.5 11.5 12.5 4.5" />
   </Icon>
 );
 export const Cross = () => (
@@ -118,7 +118,7 @@ export const Archive = () => (
 );
 export const Copy = () => (
   <Icon>
-    <rect x="5.5" y="5.5" width="8" height="8" rx="1.5" />
+    <rect className="i-copy" x="5.5" y="5.5" width="8" height="8" rx="1.5" />
     <path d="M10.5 5.5V3.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2" />
   </Icon>
 );

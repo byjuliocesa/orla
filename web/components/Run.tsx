@@ -1,6 +1,6 @@
 import '@/styles/chat.css';
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import Markdown from 'react-markdown';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import Markdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { parsePrompt } from '@/lib/prompt';
 import { fenceLanguage, highlight, languageOf } from '@/lib/highlight';
@@ -630,22 +630,51 @@ function AskBlock({ name, approval, ctx, solo = false }: { name: string; approva
   );
 }
 
-// Claude Code writes Markdown; it is shown as such. No raw HTML, and links leave Orla's tab.
+/** A fenced block: it scrolls sideways on its own, and one button copies all of it. */
+function CodeBlock({ children }: { children?: ReactNode }) {
+  const pre = useRef<HTMLPreElement>(null);
+  const [copied, setCopied] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText((pre.current?.textContent ?? '').replace(/\n$/, ''));
+      setCopied(true);
+      window.clearTimeout(timer.current);
+      timer.current = window.setTimeout(() => setCopied(false), 1400);
+    } catch {}
+  };
+  return (
+    <div className="code-block">
+      <pre ref={pre} tabIndex={0}>
+        {children}
+      </pre>
+      <button type="button" className="code-copy" onClick={() => void copy()} aria-label={copied ? 'Copied' : 'Copy code'} data-done={copied || undefined}>
+        {copied ? <Check /> : <Copy />}
+        <span aria-live="polite">{copied ? 'Copied' : 'Copy'}</span>
+      </button>
+    </div>
+  );
+}
+
+// Claude Code writes Markdown; it is shown as such. No raw HTML, and links leave Orla's tab. The
+// components are defined once: new functions on each draw would remount every block, and the
+// clock redraws the timeline every second.
+const MARKDOWN: Components = {
+  pre: ({ node: _node, children }) => <CodeBlock>{children}</CodeBlock>,
+  a: ({ node: _node, ...props }) => <a {...props} target="_blank" rel="noreferrer noopener" />,
+  // A fenced block is colored by its language; inline code stays as it is.
+  code: ({ node: _node, className, children, ...props }) => {
+    const text = String(children ?? '').replace(/\n$/, '');
+    const lang = /language-([\w+-]+)/.exec(className ?? '')?.[1];
+    if (!lang && !text.includes('\n')) return <code {...props}>{children}</code>;
+    return <code className={className} dangerouslySetInnerHTML={{ __html: highlight(text, fenceLanguage(lang)) }} />;
+  },
+};
+
 export function Rich({ text }: { text: string }) {
   return (
-    <Markdown
-      remarkPlugins={[remarkGfm]}
-      components={{
-        a: ({ node: _node, ...props }) => <a {...props} target="_blank" rel="noreferrer noopener" />,
-        // A fenced block is colored by its language; inline code stays as it is.
-        code: ({ node: _node, className, children, ...props }) => {
-          const text = String(children ?? '').replace(/\n$/, '');
-          const lang = /language-([\w+-]+)/.exec(className ?? '')?.[1];
-          if (!lang && !text.includes('\n')) return <code {...props}>{children}</code>;
-          return <code className={className} dangerouslySetInnerHTML={{ __html: highlight(text, fenceLanguage(lang)) }} />;
-        },
-      }}
-    >
+    <Markdown remarkPlugins={[remarkGfm]} components={MARKDOWN}>
       {text.trim()}
     </Markdown>
   );
