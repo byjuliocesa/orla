@@ -385,16 +385,12 @@ function McpForm({ server, busy, onSave, onCancel }: { server?: Server; busy: bo
                   spellCheck={false}
                   autoComplete="off"
                   aria-invalid={(urlSeen && urlBad) || undefined}
-                  aria-describedby={urlSeen && urlBad ? `${id}-url-err` : `${id}-url-help`}
+                  aria-describedby={urlSeen && urlBad ? `${id}-url-err` : undefined}
                  
                 />
-                {urlSeen && urlBad ? (
+                {urlSeen && urlBad && (
                   <p className="mc-err" id={`${id}-url-err`} role="alert">
                     The URL starts with https:// or http://.
-                  </p>
-                ) : (
-                  <p className="mc-help" id={`${id}-url-help`}>
-                    The address of the server's MCP endpoint.
                   </p>
                 )}
               </div>
@@ -414,7 +410,6 @@ function McpForm({ server, busy, onSave, onCancel }: { server?: Server; busy: bo
                     autoComplete="off"
                   />
                 </div>
-                <p className="mc-help">A bare token under Authorization is sent as a Bearer token. The value is stored encrypted and never shown again.</p>
               </div>
             </>
           ) : (
@@ -423,10 +418,7 @@ function McpForm({ server, busy, onSave, onCancel }: { server?: Server; busy: bo
                 <label className="sy-label" htmlFor={`${id}-cmd`}>
                   Command
                 </label>
-                <input id={`${id}-cmd`} className="sy-input mc-mono" value={command} onChange={(e) => setCommand(e.target.value)} placeholder="npx" spellCheck={false} autoComplete="off" aria-describedby={`${id}-cmd-help`} />
-                <p className="mc-help" id={`${id}-cmd-help`}>
-                  Orla runs it on this machine and talks to it over stdio.
-                </p>
+                <input id={`${id}-cmd`} className="sy-input mc-mono" value={command} onChange={(e) => setCommand(e.target.value)} placeholder="npx" spellCheck={false} autoComplete="off" />
               </div>
               <div className="mc-field">
                 <label className="sy-label" htmlFor={`${id}-args`}>
@@ -441,11 +433,7 @@ function McpForm({ server, busy, onSave, onCancel }: { server?: Server; busy: bo
                   rows={3}
                   spellCheck={false}
                   autoComplete="off"
-                  aria-describedby={`${id}-args-help`}
                 />
-                <p className="mc-help" id={`${id}-args-help`}>
-                  One per line.
-                </p>
               </div>
               <div className="mc-field">
                 <span className="sy-label" id={`${id}-env`}>
@@ -503,9 +491,6 @@ function McpForm({ server, busy, onSave, onCancel }: { server?: Server; busy: bo
         </div>
 
         <footer className="mc-foot">
-          <span className="mc-hint">
-            <kbd>Esc</kbd> closes
-          </span>
           <span className="mc-acts">
             <button type="button" className="btn" onClick={onCancel}>
               Cancel

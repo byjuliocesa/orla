@@ -1133,14 +1133,10 @@
   font-weight: 400;
   color: var(--faint);
 }
-.mc-help,
 .mc-err {
   margin: 6px 0 0;
   font-size: 12px;
   line-height: 1.45;
-}
-.mc-help {
-  color: var(--faint);
 }
 .mc-err {
   color: var(--fail-text);
@@ -1176,15 +1172,11 @@
 .mc-foot {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 12px;
   margin-top: 4px;
   padding-top: 14px;
   border-top: 1px solid var(--press);
-}
-.mc-hint {
-  color: var(--faint);
-  font-size: 12px;
 }
 .mc-acts {
   display: flex;
