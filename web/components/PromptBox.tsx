@@ -3,10 +3,9 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { api, ApiError } from '@/lib/api';
 import { escReset, escToStop, useEscArmed } from '@/lib/escstop';
 import { expandPastes, inPrompt, nextId, shouldCollapse, tokenOf, type Paste } from '@/lib/pastes';
-import { AttachDialog } from './AttachDialog';
 import { AttachmentTray, useAttachments } from './Attachments';
 import { PasteTray } from './Pastes';
-import { Check, ChevronRight, FileIcon, FolderIcon, Plus, Send, Stop } from './Icons';
+import { Check, ChevronRight, FileIcon, FolderIcon, Paperclip, Plus, Send, Stop } from './Icons';
 import { Tooltip } from './Tooltip';
 import { Sea, type SeaState } from './Sea';
 import { toast } from './Toast';
@@ -317,6 +316,44 @@ function ModeMenu({ mode, set, onClose }: { mode: string; set: (mode: string) =>
   );
 }
 
+function AddMenu({ pick, onClose }: { pick: () => void; onClose: () => void }) {
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    setTimeout(() => root.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus(), 0);
+    const away = (e: PointerEvent) => !(e.target as HTMLElement).closest('.nc-menu, .nc-add') && onClose();
+    addEventListener('pointerdown', away);
+    return () => removeEventListener('pointerdown', away);
+  }, [onClose]);
+  return (
+    <div
+      className="nc-menu-wrap nc-menu-wrap-add"
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          onClose();
+        } else if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) {
+          e.preventDefault();
+          const items = [...(root.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
+          const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+          const at = items.indexOf(document.activeElement as HTMLElement);
+          const to = e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : (at + step + items.length) % items.length;
+          items[to]?.focus();
+        }
+      }}
+    >
+      <div ref={root} className="nc-menu" role="menu" aria-label="Add">
+        <button type="button" role="menuitem" className="nc-item" onClick={pick}>
+          <Paperclip />
+          <span className="nc-item-name">Add files or photos</span>
+          <kbd className="nc-item-key nc-item-chord">Ctrl+U</kbd>
+        </button>
+      </div>
+    </div>
+  );
+}
+
+
 /** Puts text into the prompt box on screen, at its caret: a reference to a line, say. */
 export function insertIntoPrompt(text: string, replace?: string) {
   dispatchEvent(new CustomEvent<{ text: string; replace?: string }>('orla-insert', { detail: { text, replace } }));
@@ -442,13 +479,13 @@ export function PromptBox({
     setPrompt((cur) => cur.split(tokenOf(p)).join('').replace(/ {2,}/g, ' '));
     box.current?.focus();
   };
-  const [menu, setMenu] = useState<'model' | 'mode' | null>(null);
-  const [adding, setAdding] = useState(false);
+  const [menu, setMenu] = useState<'add' | 'model' | 'mode' | null>(null);
   const escArmed = useEscArmed();
   useEffect(() => {
     if (!busy) escReset();
   }, [busy]);
   const files = useAttachments(`${draftKey}.files`);
+  const picker = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const [sending, setSendingState] = useState(false);
   const setSending = (v: boolean) => {
@@ -466,21 +503,22 @@ export function PromptBox({
     };
   }, []);
 
-  // Ctrl+U opens the window to attach from anywhere on the page, as in Claude.
+  const pickFiles = useCallback(() => {
+    setMenu(null);
+    picker.current?.click();
+  }, []);
+  // Ctrl+U attaches from anywhere on the page, as in Claude.
   useEffect(() => {
     if (closed) return;
     const onKey = (e: globalThis.KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'u') {
         e.preventDefault();
-        if (!sending) {
-          setMenu(null);
-          setAdding(true);
-        }
+        pickFiles();
       }
     };
     addEventListener('keydown', onKey);
     return () => removeEventListener('keydown', onKey);
-  }, [closed, sending]);
+  }, [pickFiles, closed]);
 
   // The most Claude Code can be asked for: the sea comes up in the box.
   const power = prefs.ultracode || prefs.model === 'fable' || prefs.effort === 'max';
@@ -840,6 +878,17 @@ export function PromptBox({
             ))}
           </ul>
         )}
+        <input
+          ref={picker}
+          type="file"
+          multiple
+          hidden
+          onChange={(e) => {
+            if (e.target.files) files.add(e.target.files);
+            e.target.value = '';
+            box.current?.focus();
+          }}
+        />
         <textarea
           ref={box}
           autoFocus={autoFocus}
@@ -891,21 +940,19 @@ export function PromptBox({
         )}
         {!closed && (
           <div className="nc-bar">
-            <div className="nc-anchor">
+            <div className="nc-anchor nc-anchor-add">
               <button
                 type="button"
                 className="nc-pill nc-add"
                 aria-label="Add files or photos"
-                aria-haspopup="dialog"
-                aria-keyshortcuts="Control+U"
-                onClick={() => {
-                  setMenu(null);
-                  setAdding(true);
-                }}
+                aria-haspopup="menu"
+                aria-expanded={menu === 'add'}
+                onClick={() => setMenu(menu === 'add' ? null : 'add')}
                 disabled={sending}
               >
                 <Plus />
               </button>
+              {menu === 'add' && <AddMenu pick={pickFiles} onClose={closeMenu} />}
             </div>
             <div className="nc-anchor">
               <button
@@ -958,15 +1005,6 @@ export function PromptBox({
           </div>
         )}
       </form>
-      {/* Outside the form: a drop inside the window must not reach the box's own drop. */}
-      <AttachDialog
-        open={adding && !closed}
-        items={files.items}
-        add={files.add}
-        remove={files.remove}
-        onClose={() => setAdding(false)}
-        onClosed={() => box.current?.focus()}
-      />
     </>
   );
 }
