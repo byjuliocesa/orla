@@ -199,7 +199,14 @@ export const GitHubMark = () => (
 );
 export const Paperclip = () => (
   <Icon>
-    <path d="M13.2 7.6 8.3 12.5a3.2 3.2 0 0 1-4.5-4.5l5-5a2.1 2.1 0 0 1 3 3l-5 5a1 1 0 0 1-1.5-1.5l4.6-4.6" />
+    <path className="i-clip" d="M13.2 7.6 8.3 12.5a3.2 3.2 0 0 1-4.5-4.5l5-5a2.1 2.1 0 0 1 3 3l-5 5a1 1 0 0 1-1.5-1.5l4.6-4.6" />
+  </Icon>
+);
+export const ImageIcon = () => (
+  <Icon>
+    <rect x="2" y="3" width="12" height="10" rx="1.5" />
+    <circle className="i-sun" cx="5.6" cy="6.4" r="1" />
+    <path d="m2.5 12 3.6-3.4 2.4 2.2 2-1.8 3 3" />
   </Icon>
 );
 export const FileIcon = () => (

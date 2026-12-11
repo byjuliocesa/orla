@@ -27,6 +27,10 @@ You may be running inside an Orla session right now: `ORLA_RUN` in your environm
   "Esc again to stop" over the prompt. The Stop button stops at once.
 - In the timeline, a command's output shows its last lines; *Show all N lines* opens the rest in
   a box that scrolls inside (at most half the screen high), and *Show only the end* folds it back.
+- Ctrl+U, or the + button in the prompt, opens a window to attach files: a Files tab and a Photos
+  tab (images and videos only), a drop area that Enter opens the file picker from, and the list of
+  what is attached, each with a remove button. Esc closes it and the keyboard returns to the prompt.
+  Dropping or pasting files onto the prompt itself still attaches them.
 - A long text pasted into the prompt (6 lines or more, or 1000 characters) becomes a token such as
   `[Pasted text #1 +11 lines]`, with a chip above the prompt that shows the text or removes it.
   The agent gets the whole text where the token stands; deleting the token drops the paste.

@@ -8,7 +8,7 @@ const LEAVE = 320;
  * Orla's modal: a card over the sea, which rises as it opens and sinks as it closes. Escape and
  * a click beside the card close it, unless busy.
  */
-export function SeaDialog({ open, onClose, busy = false, labelledBy, className, children }: { open: boolean; onClose: () => void; busy?: boolean; labelledBy: string; className?: string; children: ReactNode }) {
+export function SeaDialog({ open, onClose, busy = false, labelledBy, className, onClosed, children }: { open: boolean; onClose: () => void; busy?: boolean; onClosed?: () => void; labelledBy: string; className?: string; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [shown, setShown] = useState(open);
   const [up, setUp] = useState(false);
@@ -28,9 +28,10 @@ export function SeaDialog({ open, onClose, busy = false, labelledBy, className, 
       d.close();
       setShown(false);
       setLeaving(false);
+      onClosed?.();
     }, LEAVE);
     return () => clearTimeout(t);
-  }, [open]);
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const d = ref.current;
