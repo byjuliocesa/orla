@@ -1,6 +1,7 @@
 import '@/styles/sync.css';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
+import { commandInput, duplicateNames, type EnvRow } from '@/lib/mcpform';
 import type { McpInput, McpList, McpServer, McpView as Server } from '@/lib/types';
 import { ask } from './ConfirmDialog';
 import { EmptyState } from './EmptyState';
@@ -220,7 +221,7 @@ function McpState({ s, check }: { s: Server; check?: { ok: boolean; tools: numbe
         {check.tools === 1 ? '1 tool' : `${check.tools} tools`}
       </span>
     );
-  if (check.error === 'only HTTP servers are checked') return <span className="mc-state">{STATE.ready}</span>;
+  if (check.error === 'SSE servers are not checked') return <span className="mc-state">{STATE.ready}</span>;
   return (
     <span className="mc-state" data-state="error" title={check.error}>
       {check.error ? check.error.charAt(0).toUpperCase() + check.error.slice(1) : 'Failed'}
@@ -232,32 +233,79 @@ function where(s: McpServer): string {
   return s.type === 'stdio' ? [s.command, ...(s.args ?? [])].join(' ') : (s.url ?? '');
 }
 
-/** One server: where it is, and the one key it needs, if any. A saved key is never shown. */
+type Kind = 'url' | 'command';
+const KINDS: { id: Kind; label: string }[] = [
+  { id: 'url', label: 'URL' },
+  { id: 'command', label: 'Command' },
+];
+
+/**
+ * One server, by URL (one header key) or by command (arguments and variables). A saved value is
+ * never shown; leaving it empty keeps it.
+ */
 function McpForm({ server, busy, onSave, onCancel }: { server?: Server; busy: boolean; onSave: (name: string, s: McpInput) => Promise<unknown>; onCancel: () => void }) {
-  const saved = server ? (server.type === 'stdio' ? server.env : server.headers) ?? [] : [];
+  const [kind, setKind] = useState<Kind>(server?.type === 'stdio' ? 'command' : 'url');
   const [name, setName] = useState(server?.name ?? '');
-  const [address, setAddress] = useState(server ? where(server) : '');
-  const [keyName, setKeyName] = useState(saved[0] ?? 'Authorization');
+  const [url, setUrl] = useState(server?.type === 'stdio' ? '' : (server?.url ?? ''));
+  const savedHeaders = server && server.type !== 'stdio' ? (server.headers ?? []) : [];
+  const [keyName, setKeyName] = useState(savedHeaders[0] ?? 'Authorization');
   const [value, setValue] = useState('');
-  const stdio = address.trim() !== '' && !/^https?:\/\//.test(address.trim());
+  const [command, setCommand] = useState(server?.type === 'stdio' ? (server.command ?? '') : '');
+  const [argsText, setArgsText] = useState(server?.type === 'stdio' ? (server.args ?? []).join('\n') : '');
+  const nextId = useRef(0);
+  const [rows, setRows] = useState<EnvRow[]>(() =>
+    server?.type === 'stdio' ? (server.env ?? []).map((n) => ({ id: nextId.current++, name: n, value: '', saved: true })) : [],
+  );
+  const group = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   const id = server ? `mc-${server.name}` : 'mc-new';
+  const dups = duplicateNames(rows);
+  const ready = !!name.trim() && (kind === 'url' ? !!url.trim() : !!command.trim() && dups.length === 0);
+
+  // A radio group: arrows move the choice, as in a native one.
+  const onKind = (e: React.KeyboardEvent) => {
+    const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+    if (!step) return;
+    e.preventDefault();
+    const next = KINDS[(KINDS.findIndex((k) => k.id === kind) + step + KINDS.length) % KINDS.length]!.id;
+    setKind(next);
+    group.current?.querySelector<HTMLElement>(`[data-value="${next}"]`)?.focus();
+  };
+
+  const setRow = (rid: number, patch: Partial<EnvRow>) => setRows((r) => r.map((x) => (x.id === rid ? { ...x, ...patch } : x)));
+  const addRow = () => {
+    setRows((r) => [...r, { id: nextId.current++, name: '', value: '', saved: false }]);
+    // The new row's name box takes the focus once it is drawn.
+    requestAnimationFrame(() => {
+      const names = list.current?.querySelectorAll<HTMLInputElement>('input[data-field="name"]');
+      names?.[names.length - 1]?.focus();
+    });
+  };
+  const removeRow = (rid: number) => {
+    const at = rows.findIndex((r) => r.id === rid);
+    setRows((r) => r.filter((x) => x.id !== rid));
+    // Focus stays in the list: on the row that took its place, or on Add when none is left.
+    requestAnimationFrame(() => {
+      const names = list.current?.querySelectorAll<HTMLInputElement>('input[data-field="name"]');
+      if (names && names.length) names[Math.min(at, names.length - 1)]?.focus();
+      else list.current?.parentElement?.querySelector<HTMLElement>('[data-add]')?.focus();
+    });
+  };
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!ready) return;
+    if (kind === 'command') {
+      void onSave(name.trim(), commandInput(command, argsText, rows));
+      return;
+    }
     // Other saved keys go back empty, which keeps them.
-    const keys: Record<string, string> = Object.fromEntries(saved.map((k) => [k, '']));
+    const keys: Record<string, string> = Object.fromEntries(savedHeaders.map((k) => [k, '']));
     const k = keyName.trim();
     // A bare token in Authorization is a bearer token; one with its scheme ("Basic …") is kept.
     const v = value.trim();
-    if (k && (v || saved.includes(k))) keys[k] = !stdio && k.toLowerCase() === 'authorization' && v && !/\s/.test(v) ? `Bearer ${v}` : v;
-    const a = address.trim();
-    const s: McpInput = stdio
-      ? (() => {
-          const [command, ...args] = a.split(/\s+/);
-          return { type: 'stdio', command, args, env: keys };
-        })()
-      : { type: server?.type === 'sse' ? 'sse' : 'http', url: a, headers: keys };
-    void onSave(name.trim(), s);
+    if (k && (v || savedHeaders.includes(k))) keys[k] = k.toLowerCase() === 'authorization' && v && !/\s/.test(v) ? `Bearer ${v}` : v;
+    void onSave(name.trim(), { type: server?.type === 'sse' ? 'sse' : 'http', url: url.trim(), headers: keys });
   };
 
   return (
@@ -272,28 +320,104 @@ function McpForm({ server, busy, onSave, onCancel }: { server?: Server; busy: bo
             <input id={`${id}-name`} className="sy-input" value={name} onChange={(e) => setName(e.target.value)} placeholder="github" spellCheck={false} autoComplete="off" autoFocus />
           </>
         )}
-        <label className="sy-label" htmlFor={`${id}-addr`}>
-          URL or command
-        </label>
-        <input id={`${id}-addr`} className="sy-input mc-mono" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="https://…/mcp" spellCheck={false} autoComplete="off" autoFocus={!!server} />
-        <span className="sy-label">{stdio ? 'Variable' : 'Header'}</span>
-        <div className="mc-key">
-          <input className="sy-input mc-mono" value={keyName} onChange={(e) => setKeyName(e.target.value)} aria-label={stdio ? 'Variable name' : 'Header name'} spellCheck={false} autoComplete="off" />
-          <input
-            className="sy-input mc-mono"
-            type="password"
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-            aria-label="Value"
-            placeholder={saved.includes(keyName.trim()) ? 'Saved · empty keeps it' : 'Token'}
-            autoComplete="off"
-          />
+        <span className="sy-label" id={`${id}-kind`}>
+          Type
+        </span>
+        <div ref={group} className="mc-kinds" role="radiogroup" aria-labelledby={`${id}-kind`} onKeyDown={onKind}>
+          {KINDS.map((k) => (
+            <button key={k.id} type="button" role="radio" aria-checked={kind === k.id} tabIndex={kind === k.id ? 0 : -1} data-value={k.id} className="mc-kind" onClick={() => setKind(k.id)}>
+              {k.label}
+            </button>
+          ))}
         </div>
+
+        {kind === 'url' ? (
+          <>
+            <label className="sy-label" htmlFor={`${id}-url`}>
+              URL
+            </label>
+            <input id={`${id}-url`} className="sy-input mc-mono" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://example.com/mcp" spellCheck={false} autoComplete="off" autoFocus={!!server} />
+            <span className="sy-label">Header</span>
+            <div className="mc-key">
+              <input className="sy-input mc-mono" value={keyName} onChange={(e) => setKeyName(e.target.value)} aria-label="Header name" spellCheck={false} autoComplete="off" />
+              <input
+                className="sy-input mc-mono"
+                type="password"
+                value={value}
+                onChange={(e) => setValue(e.target.value)}
+                aria-label="Header value"
+                placeholder={savedHeaders.includes(keyName.trim()) ? 'Saved · empty keeps it' : 'Token'}
+                autoComplete="off"
+              />
+            </div>
+          </>
+        ) : (
+          <>
+            <label className="sy-label" htmlFor={`${id}-cmd`}>
+              Command
+            </label>
+            <input id={`${id}-cmd`} className="sy-input mc-mono" value={command} onChange={(e) => setCommand(e.target.value)} placeholder="npx" spellCheck={false} autoComplete="off" autoFocus={!!server} />
+            <label className="sy-label" htmlFor={`${id}-args`}>
+              Arguments, one per line
+            </label>
+            <textarea
+              id={`${id}-args`}
+              className="sy-input mc-mono mc-args"
+              value={argsText}
+              onChange={(e) => setArgsText(e.target.value)}
+              placeholder={'my-mcp-server@latest\nstdio'}
+              rows={3}
+              spellCheck={false}
+              autoComplete="off"
+            />
+            <span className="sy-label" id={`${id}-env`}>
+              Environment variables
+            </span>
+            <div ref={list} className="mc-env" role="group" aria-labelledby={`${id}-env`}>
+              {rows.map((r, n) => (
+                <div key={r.id} className="mc-env-row">
+                  <input
+                    className="sy-input mc-mono"
+                    data-field="name"
+                    value={r.name}
+                    onChange={(e) => setRow(r.id, { name: e.target.value })}
+                    aria-label={`Variable ${n + 1} name`}
+                    aria-invalid={dups.includes(r.name.trim()) || undefined}
+                    placeholder="API_TOKEN"
+                    spellCheck={false}
+                    autoComplete="off"
+                  />
+                  <input
+                    className="sy-input mc-mono"
+                    type="password"
+                    value={r.value}
+                    onChange={(e) => setRow(r.id, { value: e.target.value })}
+                    aria-label={`Variable ${n + 1} value`}
+                    placeholder={r.saved ? 'Saved · empty keeps it' : 'Value'}
+                    autoComplete="off"
+                  />
+                  <button type="button" className="fl-act fl-act-delete" onClick={() => removeRow(r.id)} aria-label={`Remove variable ${r.name.trim() || n + 1}`}>
+                    <Trash />
+                  </button>
+                </div>
+              ))}
+            </div>
+            {dups.length > 0 && (
+              <p className="au-note mc-dup" role="alert">
+                {dups.join(', ')} appears more than once.
+              </p>
+            )}
+            <button type="button" className="fl-act mc-add" data-add onClick={addRow}>
+              <Plus />
+              Add variable
+            </button>
+          </>
+        )}
         <div className="mc-acts">
           <button type="button" className="btn" onClick={onCancel}>
             Cancel
           </button>
-          <button type="submit" className="btn btn-primary" disabled={!name.trim() || !address.trim()}>
+          <button type="submit" className="btn btn-primary" disabled={!ready}>
             {busy ? 'Saving…' : 'Save'}
           </button>
         </div>
@@ -301,4 +425,3 @@ function McpForm({ server, busy, onSave, onCancel }: { server?: Server; busy: bo
     </form>
   );
 }
-

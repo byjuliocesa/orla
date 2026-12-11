@@ -142,10 +142,15 @@ Library tabs:
   minutes, or on an event such as `approval.requested`. Each run gets `ORLA_URL` and
   `ORLA_TOKEN`, so a script can use Orla's API: open sessions, send them messages with a model and
   a permission mode, answer approvals. `/newautomation`, `/editautomation`.
-- **MCP**: servers the agent reaches. Orla writes each one into Claude's user config
-  (`claude mcp add-json -s user`) and checks it, showing how many tools it lists or why it
-  failed. A bare token in an `Authorization` header gets `Bearer` in front. *Move in* brings a
-  server Claude already has into the library, key and all.
+- **MCP**: servers the agent reaches, added by *URL* (one header key) or by *Command* (the
+  command, its arguments one per line, and any number of environment variables). Orla writes
+  each one into Claude's user config (`claude mcp add-json -s user`) and checks it, showing how
+  many tools it lists or why it failed; a command server is started for the check and stopped
+  after (up to 60 seconds, as a first run may download it). SSE servers are not checked. A bare
+  token in an `Authorization` header gets `Bearer` in front. Header values and variables are
+  sealed in `mcp/secrets.age`, never in `servers.json`, and a saved one is never shown again:
+  leave its box empty to keep it. *Move in* brings a server Claude already has, of either kind,
+  into the library, values and all.
 - **Environments**: named sets of variables, each linked to repositories by `host/owner/name`
   and a file (`.env` by default). Before and after each run, Orla writes the file into every
   checkout of a linked repository it finds: the session's folder and the repositories up to two

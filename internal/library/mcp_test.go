@@ -191,3 +191,127 @@ func TestAdoptOwnerKeyTheLibraryLists(t *testing.T) {
 		t.Fatalf("key after adopting = %+v", k)
 	}
 }
+
+// fakeStdioServer writes a script that answers MCP over stdin and stdout, but only when TOKEN
+// is "k", and returns its path.
+func fakeStdioServer(t *testing.T) string {
+	t.Helper()
+	exe := filepath.Join(t.TempDir(), "server")
+	script := `#!/bin/sh
+[ "$TOKEN" = k ] || { echo "bad token" >&2; exit 3; }
+echo "starting" >&2
+while read line; do
+  case "$line" in
+    *'"initialize"'*) echo '{"jsonrpc":"2.0","id":1,"result":{}}' ;;
+    *'"tools/list"'*) echo '{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"a"},{"name":"b"},{"name":"c"}]}}' ;;
+  esac
+done
+`
+	if err := os.WriteFile(exe, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return exe
+}
+
+func TestProbeStdioCountsTools(t *testing.T) {
+	exe := fakeStdioServer(t)
+	n, err := probeStdio(context.Background(), exe, []string{"stdio"}, map[string]string{"TOKEN": "k"})
+	if err != nil || n != 3 {
+		t.Fatalf("probe = %d, %v", n, err)
+	}
+	_, err = probeStdio(context.Background(), exe, nil, map[string]string{"TOKEN": "nope"})
+	if err == nil || !strings.Contains(err.Error(), "bad token") {
+		t.Fatalf("with a wrong value: %v", err)
+	}
+	_, err = probeStdio(context.Background(), "orla-no-such-command", nil, nil)
+	if err == nil || !strings.Contains(err.Error(), "was not found") {
+		t.Fatalf("missing command: %v", err)
+	}
+}
+
+func TestMCPCommandServerKeepsVariablesSealed(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	a := keyed(t, root)
+	claude, calls := fakeClaude(t)
+	a.Claude = claude
+	exe := fakeStdioServer(t)
+
+	in := MCPInput{Name: "deploys", Type: "stdio", Command: exe, Args: []string{"tool@latest", "stdio"}, Env: map[string]string{"TOKEN": "k", "BASE_URL": "https://deploys.example"}}
+	if err := a.SaveMCP(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{mcpServers, mcpSecrets, mcpMachines} {
+		b, _ := os.ReadFile(a.mcpPath(f))
+		if strings.Contains(string(b), "deploys.example") {
+			t.Fatalf("%s holds a variable's value in the clear", f)
+		}
+	}
+	b, _ := os.ReadFile(a.mcpPath(mcpServers))
+	if !strings.Contains(string(b), `"BASE_URL"`) || !strings.Contains(string(b), `"TOKEN"`) {
+		t.Fatalf("servers.json lost the variable names:\n%s", b)
+	}
+	got, _ := os.ReadFile(calls)
+	want := `add-json -s user deploys {"args":["tool@latest","stdio"],"command":"` + exe + `","env":{"BASE_URL":"https://deploys.example","TOKEN":"k"},"type":"stdio"}`
+	if !strings.Contains(string(got), want) {
+		t.Fatalf("claude was told:\n%s\nwant %s", got, want)
+	}
+
+	// Checked with the saved values, which the form never gets back.
+	c, err := a.CheckMCP(ctx, "deploys")
+	if err != nil || !c.OK || c.Tools != 3 {
+		t.Fatalf("check = %+v, %v", c, err)
+	}
+
+	// An empty value keeps the saved one; a variable left out is dropped.
+	in.Env = map[string]string{"TOKEN": ""}
+	if err := a.SaveMCP(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	sec, _, _ := a.openSecrets()
+	if v := sec.Servers["deploys"].Env; len(v) != 1 || v["TOKEN"] != "k" {
+		t.Fatalf("env after edit: %v", v)
+	}
+
+	// Another machine gets it once the first opens the library to it, and sets it up in its Claude.
+	other := keyed(t, root)
+	if err := other.enroll(); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.ApplyMCP(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var otherCalls string
+	other.Claude, otherCalls = fakeClaude(t)
+	if err := other.ApplyMCP(ctx); err != nil {
+		t.Fatal(err)
+	}
+	got, _ = os.ReadFile(otherCalls)
+	if !strings.Contains(string(got), `add-json -s user deploys {"args":["tool@latest","stdio"],"command":"`+exe+`","env":{"TOKEN":"k"},"type":"stdio"}`) {
+		t.Fatalf("second machine's claude was told:\n%s", got)
+	}
+}
+
+func TestAdoptCommandServer(t *testing.T) {
+	ctx := context.Background()
+	a := keyed(t, t.TempDir())
+	a.Claude, _ = fakeClaude(t)
+	cfg := `{"mcpServers":{"deploys":{"type":"stdio","command":"npx","args":["tool@latest","stdio"],"env":{"API_TOKEN":"s3cret"}}}}`
+	if err := os.WriteFile(filepath.Join(a.Home, ".claude.json"), []byte(cfg), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ := a.MCP(ctx); len(list.Outside) != 1 || list.Outside[0].Command != "npx" || len(list.Outside[0].Env) != 1 {
+		t.Fatalf("outside: %+v", list.Outside)
+	}
+	if err := a.AdoptMCP(ctx, "deploys"); err != nil {
+		t.Fatal(err)
+	}
+	sec, _, _ := a.openSecrets()
+	if sec.Servers["deploys"].Env["API_TOKEN"] != "s3cret" {
+		t.Fatalf("adopted env: %+v", sec.Servers)
+	}
+	b, _ := os.ReadFile(a.mcpPath(mcpServers))
+	if strings.Contains(string(b), "s3cret") {
+		t.Fatal("servers.json holds the value")
+	}
+}
