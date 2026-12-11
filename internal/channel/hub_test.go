@@ -121,8 +121,8 @@ func newTestWhatsApp(t *testing.T, h *Hub, starts chan [2]string) (*WhatsApp, *e
 	}, bus
 }
 
-// A session writes the owner; the owner's reply quoting it runs in that session, with the quote,
-// and the answer goes back through the hub. The same event delivered again is ignored.
+// A session writes the owner; the owner's reply quoting it runs in the Caixa, told which session
+// wrote it, and the answer goes back through the hub. The same event delivered again is ignored.
 func TestOwnerReplyGoesBackToTheSessionThatWrote(t *testing.T) {
 	f := &fakeHub{online: true}
 	starts := make(chan [2]string, 4)
@@ -139,13 +139,14 @@ func TestOwnerReplyGoesBackToTheSessionThatWrote(t *testing.T) {
 	w.Deliver(context.Background(), e)
 	w.Deliver(context.Background(), e)
 	got := <-starts
-	if got[0] != "ses_card" || !strings.Contains(got[1], `replying to: "*Card 7*`) || !strings.Contains(got[1], "] pode") {
+	if got[0] != "ses_main" || !strings.Contains(got[1], "written by the session Card 7 (id ses_card)") ||
+		!strings.Contains(got[1], `replying to: "*Card 7*`) || !strings.Contains(got[1], "] pode") {
 		t.Fatalf("ran %q in %s", got[1], got[0])
 	}
-	publish(t, bus, "ses_card", "run_1", events.MessageAssistant, text("Subi."))
-	publish(t, bus, "ses_card", "run_1", events.RunFinished, map[string]any{"status": "done"})
+	publish(t, bus, "ses_main", "run_1", events.MessageAssistant, text("Subi."))
+	publish(t, bus, "ses_main", "run_1", events.RunFinished, map[string]any{"status": "done"})
 	deadline := time.Now().Add(2 * time.Second)
-	for f.last()["text"] != "*Card 7*\nSubi." {
+	for f.last()["text"] != "Subi." {
 		if time.Now().After(deadline) {
 			t.Fatalf("answer not sent; last = %q", f.last()["text"])
 		}
@@ -294,5 +295,35 @@ func TestQueueNoticeQuotesTheOwnerMessage(t *testing.T) {
 	}
 	if !strings.Contains(f.last()["text"], "Recebi a sua mensagem") {
 		t.Fatalf("notice = %q", f.last()["text"])
+	}
+}
+
+// A session other than the Caixa does not reach the owner: its request goes to the Caixa. The
+// Caixa and Orla itself write directly.
+func TestOtherSessionsRequestsGoToTheCaixa(t *testing.T) {
+	f := &fakeHub{online: true}
+	starts := make(chan [2]string, 2)
+	w, _ := newTestWhatsApp(t, f.start(t), starts)
+
+	forwarded, err := w.Request(context.Background(), "ses_card", "posso subir?")
+	if err != nil || !forwarded {
+		t.Fatalf("forwarded = %v, err = %v", forwarded, err)
+	}
+	got := <-starts
+	if got[0] != "ses_main" || !strings.HasPrefix(got[1], "[Pedido da sessão Card 7 (id ses_card): posso subir?]") ||
+		!strings.Contains(got[1], "/v1/sessions/ses_card/runs") {
+		t.Fatalf("ran %q in %s", got[1], got[0])
+	}
+	if f.last() != nil {
+		t.Fatalf("a session's request reached the owner: %v", f.last())
+	}
+
+	for _, from := range []string{"ses_main", ""} {
+		if forwarded, err := w.Request(context.Background(), from, "oi"); err != nil || forwarded {
+			t.Fatalf("from %q: forwarded = %v, err = %v", from, forwarded, err)
+		}
+		if f.last()["text"] == "" {
+			t.Fatalf("from %q: nothing sent", from)
+		}
 	}
 }

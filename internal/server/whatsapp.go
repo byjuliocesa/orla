@@ -73,11 +73,13 @@ func (s *Server) sendWhatsApp(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotImplemented, "writing to a contact is not available: comms-hub only writes to the owner, or replies to a message it received (POST /v1/whatsapp/reply)")
 		return
 	}
-	if err := s.whatsapp.SendFrom(r.Context(), body.Session, body.Text); err != nil {
+	forwarded, err := s.whatsapp.Request(r.Context(), body.Session, body.Text)
+	if err != nil {
 		writeError(w, hubStatus(err), err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]bool{"sent": true})
+	// forwarded: the Caixa got it and decides; nothing reached the owner yet.
+	writeJSON(w, http.StatusOK, map[string]bool{"sent": !forwarded, "forwarded": forwarded})
 }
 
 func (s *Server) whatsappInbox(w http.ResponseWriter, r *http.Request) {
