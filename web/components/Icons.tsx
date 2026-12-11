@@ -358,3 +358,8 @@ export const SyncIcon = () => (
     <path d="M12.6 13.4V10.8H10" />
   </Icon>
 );
+export const LinkIcon = () => (
+  <Icon>
+    <path d="M6.8 9.2a2.6 2.6 0 0 0 3.7 0l2-2a2.6 2.6 0 0 0-3.7-3.7l-.6.6M9.2 6.8a2.6 2.6 0 0 0-3.7 0l-2 2a2.6 2.6 0 0 0 3.7 3.7l.6-.6" />
+  </Icon>
+);

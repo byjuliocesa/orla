@@ -147,7 +147,9 @@ Library tabs:
   `ORLA_TOKEN`, so a script can use Orla's API: open sessions, send them messages with a model and
   a permission mode, answer approvals. `/newautomation`, `/editautomation`.
 - **MCP**: servers the agent reaches, added by *URL* (one header key) or by *Command* (the
-  command, its arguments one per line, and any number of environment variables). Orla writes
+  command, its arguments one per line, and any number of environment variables). In the Add
+  window, URL and Command are tabs (arrow keys move between them, Esc closes and gives the
+  focus back to Add); mistakes show under the field. Orla writes
   each one into Claude's user config (`claude mcp add-json -s user`) and checks it, showing how
   many tools it lists or why it failed; a command server is started for the check and stopped
   after (up to 60 seconds, as a first run may download it). SSE servers are not checked. A bare

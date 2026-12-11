@@ -887,36 +887,6 @@
   grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
   gap: 8px;
 }
-.mc-kinds {
-  display: flex;
-  gap: 8px;
-  margin-bottom: 12px;
-}
-.mc-kind {
-  flex: 1;
-  height: 32px;
-  border: 1px solid var(--edge);
-  border-radius: var(--radius-sm);
-  background: var(--panel);
-  color: var(--dim);
-  font-size: 13px;
-  cursor: pointer;
-  transition:
-    background 140ms var(--ease-out),
-    border-color 140ms var(--ease-out),
-    color 140ms var(--ease-out);
-}
-.mc-kind:hover {
-  background: var(--hover);
-}
-.mc-kind[aria-checked='true'] {
-  border-color: var(--accent);
-  color: var(--text);
-}
-.mc-kind:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
 .mc-args {
   height: auto;
   min-height: 72px;
@@ -946,23 +916,17 @@
 }
 .mc-add {
   align-self: flex-start;
-  margin: 0 0 12px -6px;
-}
-.mc-dup {
-  margin: 0 0 8px;
-  color: var(--fail-text);
-}
-.mc-acts {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
+  margin: 4px 0 0 -6px;
 }
 .mc-edit {
   list-style: none;
 }
 @media (max-width: 520px) {
+  .mc-env-cols {
+    display: none;
+  }
   .mc-env-row {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) 30px;
   }
   .mc-env-row .sy-input:first-child {
     grid-column: 1 / -1;
@@ -1139,12 +1103,133 @@
     0 24px 60px rgba(2, 6, 9, 0.55);
 }
 .mc-dialog .mc-form {
-  padding: 24px 24px 20px;
+  padding: 18px 20px 16px;
 }
-.mc-dialog h2 {
-  margin: 0 0 18px;
+.mc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.mc-head h2 {
+  margin: 0;
   font-size: 16px;
   font-weight: 600;
+}
+.mc-field {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 14px;
+}
+.mc-field .sy-label {
+  margin-bottom: 6px;
+}
+.mc-field .sy-input {
+  margin-bottom: 0;
+}
+.mc-opt {
+  margin-left: 4px;
+  font-weight: 400;
+  color: var(--faint);
+}
+.mc-help,
+.mc-err {
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.mc-help {
+  color: var(--faint);
+}
+.mc-err {
+  color: var(--fail-text);
+}
+.mc-tabs {
+  margin: 2px 0 16px;
+  border-bottom: 1px solid var(--press);
+  padding-bottom: 2px;
+}
+.mc-tabs .head-tab[aria-selected='true'] {
+  color: var(--text);
+}
+.mc-tabs .head-tab-ink {
+  bottom: -1px;
+}
+.mc-panel {
+  animation: tab-in 220ms var(--ease-out);
+  --tab-from: 10px;
+}
+.mc-env-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) 30px;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--faint);
+}
+.mc-env-row {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) 30px;
+}
+.mc-field .mc-env:not(:empty) {
+  margin-bottom: 2px;
+}
+.mc-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 4px;
+  padding-top: 14px;
+  border-top: 1px solid var(--press);
+}
+.mc-hint {
+  color: var(--faint);
+  font-size: 12px;
+}
+.mc-acts {
+  display: flex;
+  gap: 8px;
+}
+.mc-form .btn {
+  gap: 6px;
+}
+.mc-form .icon-btn svg,
+.mc-form .btn svg,
+.mc-form .head-tab svg,
+.mc-form .fl-act svg {
+  transition: transform 220ms var(--ease-out);
+}
+.mc-head .icon-btn:is(:hover, :focus-visible) svg {
+  transform: rotate(90deg);
+}
+.mc-env-del:is(:hover, :focus-visible) {
+  background: var(--fail-ground);
+  color: var(--fail-text);
+}
+.mc-env-del:is(:hover, :focus-visible) svg {
+  transform: translateY(-1px) rotate(-8deg);
+}
+.mc-form .btn:is(:hover, :focus-visible):not(:disabled) svg {
+  transform: scale(1.18);
+}
+.mc-add:is(:hover, :focus-visible) svg {
+  transform: rotate(90deg);
+}
+.mc-form :is(.head-tab, .icon-btn, .btn, .fl-act):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.mc-form .sy-input:focus-visible {
+  border-color: var(--accent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .mc-panel {
+    animation: none;
+  }
+  .mc-form svg {
+    transition: none !important;
+    transform: none !important;
+  }
 }
 
 /* Skills: who loads each one, and its action, both always in view. */
