@@ -90,18 +90,20 @@ type mcpValues struct {
 
 // sealed is what secrets.age holds. For lists the keys it was encrypted to, so a machine that
 // can read it notices a new machine and encrypts it again for everyone.
-// It also holds the environments' values, so one file, under one set of keys, holds every secret.
+// It also holds the environments' values and the secrets, so one file, under one set of keys, holds every secret.
 type sealed struct {
 	For     []string             `json:"for"`
 	Servers map[string]mcpValues `json:"servers"`
 	// Envs are each environment's variables, by environment name.
 	Envs map[string]map[string]string `json:"envs,omitempty"`
+	// Secrets are the tokens sessions receive, by name.
+	Secrets map[string]string `json:"secrets,omitempty"`
 }
 
 var mcpName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
 
 // ErrLocked is returned when the library's values cannot be read here.
-var ErrLocked = errors.New("this machine cannot read the library's MCP keys yet; another machine that can will open them to it once it syncs")
+var ErrLocked = errors.New("this machine cannot read the library's sealed values yet; another machine that can will open them to it once it syncs")
 
 func (m *Manager) mcpPath(f string) string { return filepath.Join(m.Root, MCPDir, f) }
 
@@ -169,6 +171,7 @@ func (m *Manager) own() string {
 func (m *Manager) openSecrets() (s sealed, ok bool, err error) {
 	s.Servers = map[string]mcpValues{}
 	s.Envs = map[string]map[string]string{}
+	s.Secrets = map[string]string{}
 	b, err := os.ReadFile(m.mcpPath(mcpSecrets))
 	if errors.Is(err, os.ErrNotExist) {
 		return s, true, nil
@@ -204,13 +207,16 @@ func (m *Manager) openSecrets() (s sealed, ok bool, err error) {
 	if s.Envs == nil {
 		s.Envs = map[string]map[string]string{}
 	}
+	if s.Secrets == nil {
+		s.Secrets = map[string]string{}
+	}
 	return s, true, nil
 }
 
 // seal encrypts the values to every machine.
 func (m *Manager) seal(sec sealed) error {
 	machines := m.readMachines()
-	if len(sec.Servers) == 0 && len(sec.Envs) == 0 {
+	if len(sec.Servers)+len(sec.Envs)+len(sec.Secrets) == 0 {
 		err := os.Remove(m.mcpPath(mcpSecrets))
 		if errors.Is(err, os.ErrNotExist) {
 			err = nil
@@ -228,7 +234,7 @@ func (m *Manager) seal(sec sealed) error {
 	if len(to) == 0 {
 		return errors.New("the library has no key to encrypt with; set one in Library › Sync")
 	}
-	plain, _ := json.Marshal(sealed{For: machines, Servers: sec.Servers, Envs: sec.Envs})
+	plain, _ := json.Marshal(sealed{For: machines, Servers: sec.Servers, Envs: sec.Envs, Secrets: sec.Secrets})
 	var out bytes.Buffer
 	a := armor.NewWriter(&out)
 	w, err := age.Encrypt(a, to...)
@@ -446,7 +452,7 @@ func (m *Manager) applyMCP(ctx context.Context) error {
 		return err
 	}
 	// A machine that can read the values opens them to the machines that joined since.
-	if ok && len(sec.Servers)+len(sec.Envs) > 0 && !slices.Equal(sec.For, m.readMachines()) {
+	if ok && len(sec.Servers)+len(sec.Envs)+len(sec.Secrets) > 0 && !slices.Equal(sec.For, m.readMachines()) {
 		if err := m.seal(sec); err != nil {
 			return err
 		}

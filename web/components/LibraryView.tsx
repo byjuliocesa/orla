@@ -1,22 +1,23 @@
 import '@/styles/automations.css';
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { layout } from '@/lib/flowlayout';
 import { type Pending, worst } from '@/lib/pending';
 import type { Flow, Session } from '@/lib/types';
 import { AutomationsView } from './AutomationsView';
 import { ask } from './ConfirmDialog';
-import { Archive, ArrowLeft, Bolt, ChevronRight, Copy, Books, FlowIcon, KeyIcon, PuzzleIcon, ChatIcon, Trash } from './Icons';
+import { Archive, ArrowLeft, Bolt, BracesIcon, ChevronRight, Copy, Books, FlowIcon, KeyIcon, PuzzleIcon, ChatIcon, Trash } from './Icons';
 import { FlowEmpty } from './FlowView';
 import { EnvView } from './EnvView';
 import { McpView } from './McpView';
+import { SecretsView } from './SecretsView';
 import { WhatsAppView } from './WhatsAppView';
 import { PendingDot } from './Sidebar';
 import { Tooltip } from './Tooltip';
 import { SyncChip, SyncView, useLibrary } from './SyncView';
 import { toast } from './Toast';
 
-type Tab = 'skills' | 'flows' | 'automations' | 'mcp' | 'envs' | 'whatsapp';
+type Tab = 'skills' | 'flows' | 'automations' | 'mcp' | 'envs' | 'secrets' | 'whatsapp';
 const TAB_KEY = 'orla.library.tab';
 
 /**
@@ -27,7 +28,7 @@ export function LibraryView({ sessions, pending, onBack, openSession }: { sessio
   const [tab, setTabState] = useState<Tab>(() => {
     try {
       const t = localStorage.getItem(TAB_KEY);
-      return t === 'flows' || t === 'automations' || t === 'mcp' || t === 'envs' || t === 'whatsapp' ? t : 'skills';
+      return t === 'flows' || t === 'automations' || t === 'mcp' || t === 'envs' || t === 'secrets' || t === 'whatsapp' ? t : 'skills';
     } catch {
       return 'skills';
     }
@@ -39,12 +40,17 @@ export function LibraryView({ sessions, pending, onBack, openSession }: { sessio
     } catch {}
   };
   const [lib, setLib, reloadLib] = useLibrary();
-  const order: Tab[] = ['skills', 'flows', 'automations', 'mcp', 'envs', 'whatsapp'];
+  const order: Tab[] = ['skills', 'flows', 'automations', 'mcp', 'envs', 'secrets', 'whatsapp'];
   const [from, setFrom] = useState<'left' | 'right'>('left');
   const pick = (t: Tab) => {
     setFrom(order.indexOf(t) >= order.indexOf(tab) ? 'right' : 'left');
     setTab(t);
   };
+  // Where the tabs do not all fit, the row scrolls: the one in front is always in view.
+  const tabsRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    tabsRef.current?.querySelector('.head-tab[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [tab]);
   return (
     <div className="lib">
       <header className="lib-headbar">
@@ -55,7 +61,7 @@ export function LibraryView({ sessions, pending, onBack, openSession }: { sessio
           <h1 className="lib-h1">Library</h1>
         </div>
         <div className="head-main">
-          <div className="head-tabs" role="group" aria-label="Show">
+          <div className="head-tabs" role="group" aria-label="Show" ref={tabsRef}>
             <button className="head-tab" aria-pressed={tab === 'skills'} onClick={() => pick('skills')}>
               <Books />
               Skills
@@ -73,8 +79,12 @@ export function LibraryView({ sessions, pending, onBack, openSession }: { sessio
               MCP
             </button>
             <button className="head-tab" aria-pressed={tab === 'envs'} onClick={() => pick('envs')}>
-              <KeyIcon />
+              <BracesIcon />
               Environments
+            </button>
+            <button className="head-tab" aria-pressed={tab === 'secrets'} onClick={() => pick('secrets')}>
+              <KeyIcon />
+              Secrets
             </button>
             {(() => {
               const items = pending.filter((p) => p.tab === 'whatsapp');
@@ -107,6 +117,8 @@ export function LibraryView({ sessions, pending, onBack, openSession }: { sessio
           <McpView />
         ) : tab === 'envs' ? (
           <EnvView />
+        ) : tab === 'secrets' ? (
+          <SecretsView sessions={sessions} openSession={openSession} />
         ) : tab === 'whatsapp' ? (
           <WhatsAppView />
         ) : (

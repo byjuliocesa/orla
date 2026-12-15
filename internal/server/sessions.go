@@ -52,6 +52,9 @@ func (s *Server) view(ctx context.Context, x store.Session) sessionView {
 	if x.Flows == nil {
 		x.Flows = []string{}
 	}
+	if x.Secrets == nil {
+		x.Secrets = []string{}
+	}
 	v := sessionView{Session: x}
 	v.ActiveRun, _ = s.sessions.Busy(x.ID)
 	a, _ := s.store.Activity(ctx, x.ID)
@@ -161,9 +164,17 @@ func (s *Server) updateSession(w http.ResponseWriter, r *http.Request) {
 		Flows *[]string `json:"flows"`
 		// SkillsAlways replaces the skills loaded whole into every message.
 		SkillsAlways *[]string `json:"skills_always"`
+		// Secrets replaces the secrets this session receives, by name.
+		Secrets *[]string `json:"secrets"`
 	}
 	if !decode(w, r, &body) {
 		return
+	}
+	if body.Secrets != nil {
+		if err := checkSecretNames(*body.Secrets); err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
 	}
 	ctx := r.Context()
 	var err error
@@ -191,6 +202,9 @@ func (s *Server) updateSession(w http.ResponseWriter, r *http.Request) {
 	}
 	if body.SkillsAlways != nil {
 		err = errors.Join(err, s.store.SetSessionSkillsAlways(ctx, x.ID, *body.SkillsAlways))
+	}
+	if body.Secrets != nil {
+		err = errors.Join(err, s.store.SetSessionSecrets(ctx, x.ID, *body.Secrets))
 	}
 	if body.SkillsOff != nil || body.Flows != nil {
 		if body.SkillsOff != nil {

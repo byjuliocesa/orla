@@ -54,6 +54,9 @@ type Spec struct {
 	Effort         string
 	// AddDirs are folders outside the working one the CLI may read and write.
 	AddDirs []string
+	// Env are variables for this run alone, as NAME=value: the session's secrets. They go in the
+	// process's environment only, never in an argument, which any process could read.
+	Env []string
 	// Approvals, when set, sends the CLI's permission prompts to Orla instead of refusing them.
 	Approvals *Approvals
 }
@@ -134,7 +137,7 @@ func (c Claude) Run(ctx context.Context, spec Spec, emit func(Out), native func(
 	cmd := exec.Command(path, c.args(spec)...)
 	cmd.Dir = spec.Cwd
 	cmd.SysProcAttr = sysProcAttr()
-	cmd.Env = append(headlessEnv(), runEnv+"="+spec.Run, "ORLA_SESSION="+spec.Session)
+	cmd.Env = append(append(headlessEnv(), spec.Env...), runEnv+"="+spec.Run, "ORLA_SESSION="+spec.Session)
 	var stderr bytes.Buffer
 	cmd.Stderr = &limitedWriter{w: &stderr, n: 64 << 10}
 	stdout, err := cmd.StdoutPipe()

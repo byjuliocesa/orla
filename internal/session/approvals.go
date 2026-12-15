@@ -106,6 +106,7 @@ func (s *Service) Resolve(ctx context.Context, session, approvalID string, d Dec
 // openApproval records a request and announces it.
 func (s *Service) openApproval(ctx context.Context, p *pending, tool string, input json.RawMessage) string {
 	approvalID := id.New("apr")
+	input = s.redact(p.run, input)
 	p.tool, p.input = tool, input
 	p.asked = time.Now().UTC()
 	p.expires = p.asked.Add(s.approvalWait)

@@ -1,5 +1,5 @@
 import type { WhatsAppStatus } from '@/components/WhatsAppView';
-import type { AgentInfo, EnvLink, EnvList, McpInput, McpList, Automation, AutomationLine, ChangedFile, LibraryStatus, SavedSession, Changes, Flow, FlowStep, MergeState, OrlaEvent, PendingApproval, Repo, Session, TerminalInfo, Worktree } from './types';
+import type { AgentInfo, EnvLink, EnvList, McpInput, McpList, Automation, AutomationLine, ChangedFile, LibraryStatus, SavedSession, Changes, Flow, FlowStep, MergeState, OrlaEvent, PendingApproval, Repo, SecretList, Session, TerminalInfo, Worktree } from './types';
 
 /** The browser is not logged in, or its login ended. */
 export class Unauthorized extends Error {
@@ -147,6 +147,9 @@ export const api = {
   envs: () => call<EnvList>('GET', '/v1/envs'),
   saveEnv: (name: string, values: Record<string, string>, links: EnvLink[]) => call<EnvList>('PUT', `/v1/envs/${encodeURIComponent(name)}`, { values, links }),
   removeEnv: (name: string) => call<EnvList>('DELETE', `/v1/envs/${encodeURIComponent(name)}`),
+  secrets: () => call<SecretList>('GET', '/v1/secrets'),
+  saveSecret: (name: string, value: string) => call<SecretList>('PUT', `/v1/secrets/${encodeURIComponent(name)}`, { value }),
+  removeSecret: (name: string) => call<SecretList>('DELETE', `/v1/secrets/${encodeURIComponent(name)}`),
   mcp: () => call<McpList>('GET', '/v1/mcp'),
   saveMcp: (name: string, server: McpInput) => call<McpList>('PUT', `/v1/mcp/${encodeURIComponent(name)}`, server),
   adoptMcp: (name: string) => call<McpList>('POST', `/v1/mcp/${encodeURIComponent(name)}/adopt`),
@@ -172,7 +175,7 @@ export const api = {
     call<Session>('POST', '/v1/sessions', { cwd, agent }),
   startRun: (session: string, opts: RunOptions) =>
     call<{ id: string }>('POST', `/v1/sessions/${session}/runs`, opts),
-  updateSession: (session: string, change: { title?: string; pinned?: boolean; archived?: boolean ;  skills_off?: string[]; skills_always?: string[]; flows?: string[] }) =>
+  updateSession: (session: string, change: { title?: string; pinned?: boolean; archived?: boolean ;  skills_off?: string[]; skills_always?: string[]; flows?: string[]; secrets?: string[] }) =>
     call<Session>('PATCH', `/v1/sessions/${session}`, change),
   deleteSession: (session: string) => call<void>('DELETE', `/v1/sessions/${session}`),
   cancel: (session: string) => call<void>('POST', `/v1/sessions/${session}/cancel`),

@@ -108,6 +108,7 @@ func serve(args []string) error {
 			log.Warn("library env", "cwd", cwd, "err", err)
 		}
 	})
+	sessions.SecretsFrom(shelf.SecretValues)
 	go func() {
 		if err := shelf.ApplyMCP(ctx); err != nil {
 			log.Warn("library mcp", "err", err)

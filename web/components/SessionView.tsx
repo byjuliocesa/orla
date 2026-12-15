@@ -11,7 +11,8 @@ import { ArrowLeft, PanelRight, TerminalIcon } from './Icons';
 import { PromptBox, type Outgoing } from './PromptBox';
 import { ClampedText, RunBlock } from './Run';
 import { Typed } from './Typed';
-import { Bolt, DiffIcon, FlowIcon, Fork, PuzzleIcon, TimelineIcon } from './Icons';
+import { Bolt, DiffIcon, FlowIcon, Fork, KeyIcon, PuzzleIcon, TimelineIcon } from './Icons';
+import { SessionSecrets } from './SecretsView';
 import { SkillsView } from './SkillsView';
 import { FlowView, useFlowRunning } from './FlowView';
 import { AutomationsView } from './AutomationsView';
@@ -79,11 +80,11 @@ export function SessionView({
   const [cancelling, setCancelling] = useState(false);
   // The view in front stays there across a reload: back on Changes if that is where it was.
   const tabKey = `orla.tab.${session.id}`;
-  type Tab = 'timeline' | 'changes' | 'flow' | 'skills' | 'automations';
+  type Tab = 'timeline' | 'changes' | 'flow' | 'skills' | 'secrets' | 'automations';
   const [tab, setTabState] = useState<Tab>(() => {
     try {
       const v = localStorage.getItem(tabKey);
-      return v === 'changes' || v === 'skills' || v === 'flow' || v === 'automations' ? v : 'timeline';
+      return v === 'changes' || v === 'skills' || v === 'secrets' || v === 'flow' || v === 'automations' ? v : 'timeline';
     } catch {
       return 'timeline';
     }
@@ -107,6 +108,10 @@ export function SessionView({
     // Only when it moved: setting it every render would render forever.
     setInk((old) => (old.width === w && old.transform === `translateX(${x}px)` ? old : { transform: `translateX(${x}px)`, width: w, opacity: 1 }));
   });
+  // Where the tabs do not all fit, the row scrolls: the one in front is always in view.
+  useLayoutEffect(() => {
+    tabsRef.current?.querySelector('.head-tab[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [tab]);
   const review = useReview(session.id, timeline.filesSeq);
   const changes = review.changes;
   const reviewable = changes?.git === true || Boolean(session.worktree);
@@ -305,6 +310,11 @@ export function SessionView({
               Skills
               {(session.skills_off?.length ?? 0) > 0 && <span className="count num">{session.skills_off!.length} off</span>}
             </button>
+            <button className="head-tab" data-icon="secrets" aria-pressed={tab === 'secrets'} onClick={() => setTab('secrets')}>
+              <KeyIcon />
+              Secrets
+              {(session.secrets?.length ?? 0) > 0 && <span className="count num">{session.secrets!.length}</span>}
+            </button>
             <button className="head-tab" data-icon="flow" aria-pressed={tab === 'flow'} onClick={() => setTab('flow')}>
               <span className="head-tab-icon" data-working={flowing || undefined}>
                 {flowing ? <span className="wave" /> : <FlowIcon />}
@@ -335,6 +345,8 @@ export function SessionView({
         <FlowView session={session} runs={timeline.runs} onChanged={onChanged} />
       ) : tab === 'skills' ? (
         <SkillsView session={session} onChanged={onChanged} />
+      ) : tab === 'secrets' ? (
+        <SessionSecrets session={session} onChanged={onChanged} />
       ) : tab === 'changes' && reviewable ? (
         <ChangesView
           session={session}

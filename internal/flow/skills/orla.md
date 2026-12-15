@@ -1,6 +1,6 @@
 ---
 name: orla
-description: What Orla is and what it does - sessions, approvals, worktrees, the library (skills, flows, automations, MCP servers, environments) and its sync. Use when the user asks about Orla, where something is set up in it, why something behaves as it does in Orla, or when a task depends on one of its features.
+description: What Orla is and what it does - sessions, approvals, worktrees, the library (skills, flows, automations, MCP servers, environments, secrets) and its sync. Use when the user asks about Orla, where something is set up in it, why something behaves as it does in Orla, or when a task depends on one of its features.
 metadata:
   orla: system
 ---
@@ -23,6 +23,12 @@ You may be running inside an Orla session right now: `ORLA_RUN` in your environm
   skill's SKILL.md goes whole into the instructions of every message of that session, so the
   agent works by it from the start without choosing to open it. It costs that much context in
   every message.
+- A session's Secrets tab turns the library's secrets on for it, each with a switch. All are off
+  until the owner turns one on, in a fork too. Those on are environment variables of its runs from
+  the next message (`$CLOUDFLARE_API_TOKEN`), and the agent is told their names. Where one shows up
+  in the session's events (the timeline, an approval, the answer) Orla writes its name in
+  brackets instead; a value changed in form, such as base64, or shorter than 4 characters is not
+  caught, and Claude Code's own transcript keeps what a command printed. Terminals do not get them.
 - Esc stops a running session only when pressed twice within 3 seconds; the first press shows
   "Esc again to stop" over the prompt. The Stop button stops at once.
 - In the timeline, a command's output shows its last lines; *Show all N lines* opens the rest in
@@ -118,6 +124,7 @@ It lives in `~/.local/share/orla/library`:
 | `sessions/` | Conversations saved to open on another machine |
 | `mcp/` | MCP servers; their keys sealed in `secrets.age` |
 | `env/` | Environments; their values sealed in the same file |
+| `secrets/` | The names of the secrets; their values sealed in the same file |
 | `config/claude/` | Claude Code's own setup: `CLAUDE.md`, `settings.json`, `hooks/` and every project's `memory/`, linked back into `~/.claude` |
 
 `config/claude/` is opt-in: Orla links it only when the folder exists, and never creates it.
@@ -160,6 +167,13 @@ Library tabs:
   keeps the file out of git through `.git/info/exclude`. Several
   environments for one file merge; where they share a key, the one linked to fewer repositories
   wins. A file Orla did not write (it starts with Orla's own comment line) is never overwritten.
+- **Secrets**: single tokens, such as `GITHUB_TOKEN`, for the sessions that turn them on (an
+  environment is for a repository's files; a secret is for a session). A name uses `A-Z`, `0-9`
+  and `_`; `PATH`, `HOME` and `ORLA_*` are refused. A saved value is never shown again: leave its
+  box empty to keep it. Each row counts the sessions that have it on, and pressing the count lists
+  them. Deleting one turns it off in this machine's sessions. `ANTHROPIC_API_KEY` there makes
+  Claude Code bill that key in the sessions that have it on. Update Orla on every machine before
+  using them: an older one that seals the file again drops the secrets, which then say *No value*.
 
 ## Keys and secrets
 
@@ -167,12 +181,13 @@ Library tabs:
   Orla also hands it to everything it starts (runs, terminals, automations) through
   `GIT_SSH_COMMAND`, so one key serves the library and the repositories. It is never copied to
   `~/.ssh`, and a `GIT_SSH_COMMAND` the owner set is left alone.
-- MCP keys and environment values travel encrypted with age to every machine's SSH key listed in
+- MCP keys, environment values and secrets travel encrypted with age to every machine's SSH key listed in
   `mcp/machines`. A new machine can read them once a machine that already can syncs.
   A machine whose `~/.ssh/id_ed25519` (or `id_ecdsa`, `id_rsa`) is already listed there takes
   that key into the slot on start, when the slot is empty, and opens them at once.
 - On the machine itself they are in the clear where they are used: MCP keys in
-  `~/.claude.json`, environment values in the written `.env`. The encryption covers the copy that
+  `~/.claude.json`, environment values in the written `.env`, secrets in the environment of the
+  runs that have them. The encryption covers the copy that
   travels.
 
 ## When the owner asks for something Orla does not do yet

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -71,6 +72,11 @@ type Service struct {
 	// environment files.
 	beforeRun func(ctx context.Context, cwd string)
 
+	// secretsFrom reads the values of the secrets a session receives.
+	secretsFrom func(names []string) (map[string]string, error)
+	// redactors hide, by run id, the secret values of a run in progress. Guarded by mu.
+	redactors map[string]*strings.Replacer
+
 	hookMu sync.Mutex
 	// stopping holds interactive runs past their Stop, waiting for the transcript. Guarded by
 	// hookMu.
@@ -94,6 +100,7 @@ func NewService(log *slog.Logger, st *store.Store, bus *events.Bus, runners map[
 		ctx: ctx, cancel: cancel, active: map[string]*active{},
 		stopping: map[string]bool{}, calls: map[string][]openCall{},
 		runSecrets: map[string]runAccess{}, approvals: map[string]*pending{},
+		redactors:    map[string]*strings.Replacer{},
 		watchers:     map[string]*git.Watcher{},
 		approvalWait: defaultApprovalWait,
 	}
@@ -307,11 +314,15 @@ func (s *Service) Start(ctx context.Context, sessionID string, opts RunOptions) 
 			// Resumed under a new id, which the run reports, up to where the fork was made.
 			resume, fork, resumeAt = sess.ForkOf, true, sess.ForkAt
 		}
+		secrets := s.secretsFor(sess.ID, sess.Secrets)
+		s.hideSecrets(run.ID, secrets)
+		defer s.forgetSecrets(run.ID)
 		spec := cli.Spec{
 			Run: run.ID, Session: sess.ID, Cwd: sess.Cwd, Prompt: opts.Prompt, Resume: resume, Fork: fork,
 			ResumeAt:       resumeAt,
 			Settings:       cli.SkillSettings(Off(sess)),
-			System:         System(opts.Prompt) + Always(userHome(), sess.Cwd, sess.SkillsAlways),
+			System:         System(opts.Prompt) + Always(userHome(), sess.Cwd, sess.SkillsAlways) + secretNote(secrets),
+			Env:            secretEnv(secrets),
 			PermissionMode: opts.PermissionMode, Model: opts.Model, Effort: opts.Effort, AddDirs: opts.AddDirs,
 		}
 		if s.approvalsURL != "" {
@@ -401,6 +412,7 @@ func (s *Service) publish(ctx context.Context, sess store.Session, run, typ stri
 		s.log.Error("encoding event", "type", typ, "err", err)
 		return
 	}
+	raw = s.redact(run, raw)
 	_, err = s.bus.Publish(ctx, events.Event{
 		Session: sess.ID,
 		Run:     run,

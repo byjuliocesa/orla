@@ -1,5 +1,5 @@
-/** The Library's empty tab: a short title, one line on what goes there, and the way to add it. */
-export function EmptyState({ title, children, action, art }: { title: string; children: React.ReactNode; action?: React.ReactNode; art?: React.ReactNode }) {
+/** The Library's empty tab: a short title, one line on what goes there if the title does not say it, and the way to add it. */
+export function EmptyState({ title, children, action, art }: { title: string; children?: React.ReactNode; action?: React.ReactNode; art?: React.ReactNode }) {
   return (
     <div className="au-wrap au-empty-wrap">
       <div className="au-empty">
@@ -11,7 +11,7 @@ export function EmptyState({ title, children, action, art }: { title: string; ch
           </span>
         )}
         <h2>{title}</h2>
-        <p>{children}</p>
+        {children && <p>{children}</p>}
         {action}
       </div>
     </div>

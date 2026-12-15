@@ -56,6 +56,8 @@ export interface Session {
   skills_always?: string[];
   /** Flow skills this session follows; every other flow is off. */
   flows?: string[];
+  /** Secrets this session receives, by name. */
+  secrets?: string[];
 }
 
 export interface Worktree {
@@ -242,6 +244,16 @@ export interface Environment {
 export interface EnvList {
   environments: Environment[];
   repos: string[];
+  locked: boolean;
+}
+
+/** A token kept sealed; ready is false when this machine has no value for it. */
+export interface Secret {
+  name: string;
+  ready: boolean;
+}
+export interface SecretList {
+  secrets: Secret[];
   locked: boolean;
 }
 

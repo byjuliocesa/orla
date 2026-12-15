@@ -343,6 +343,14 @@ export const KeyIcon = () => (
   </Icon>
 );
 
+/** Braces: a set of variables. */
+export const BracesIcon = () => (
+  <Icon>
+    <path d="M6 2.8H5.3a1.5 1.5 0 0 0-1.5 1.5v1.9c0 1-.5 1.8-1.5 1.8 1 0 1.5.8 1.5 1.8v1.9a1.5 1.5 0 0 0 1.5 1.5H6" />
+    <path d="M10 2.8h.7a1.5 1.5 0 0 1 1.5 1.5v1.9c0 1 .5 1.8 1.5 1.8-1 0-1.5.8-1.5 1.8v1.9a1.5 1.5 0 0 1-1.5 1.5H10" />
+  </Icon>
+);
+
 export const SyncIcon = () => (
   <Icon className="icon i-sync">
     <path d="M13 6.5A5.2 5.2 0 0 0 3.6 5" />

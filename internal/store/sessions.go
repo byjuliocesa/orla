@@ -36,6 +36,8 @@ type Session struct {
 	SkillsAlways []string `json:"skills_always"`
 	// Flows are the flow skills this session follows; every other flow is off.
 	Flows []string `json:"flows"`
+	// Secrets name the library's secrets this session receives; none unless the owner turns it on.
+	Secrets []string `json:"secrets"`
 }
 
 // Run statuses. A run is "running" from start until it finishes one of the other ways.
@@ -85,7 +87,7 @@ func (s *Store) Sessions(ctx context.Context) ([]Session, error) {
 
 func (s *Store) sessions(ctx context.Context, where string, args ...any) ([]Session, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT id, agent, cwd, native_session, terminal, created, title, pinned, archived, fork_of, fork_at, fork_parent, fork_run, skills_off, flows, skills_always FROM sessions `+where, args...)
+		`SELECT id, agent, cwd, native_session, terminal, created, title, pinned, archived, fork_of, fork_at, fork_parent, fork_run, skills_off, flows, skills_always, secrets FROM sessions `+where, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -95,9 +97,9 @@ func (s *Store) sessions(ctx context.Context, where string, args ...any) ([]Sess
 		var x Session
 		var created string
 		var archived sql.NullString
-		var skillsOff, flows, always string
+		var skillsOff, flows, always, secrets string
 		if err := rows.Scan(&x.ID, &x.Agent, &x.Cwd, &x.NativeSession, &x.Terminal, &created,
-			&x.Title, &x.Pinned, &archived, &x.ForkOf, &x.ForkAt, &x.ForkParent, &x.ForkRun, &skillsOff, &flows, &always); err != nil {
+			&x.Title, &x.Pinned, &archived, &x.ForkOf, &x.ForkAt, &x.ForkParent, &x.ForkRun, &skillsOff, &flows, &always, &secrets); err != nil {
 			return nil, err
 		}
 		_ = json.Unmarshal([]byte(skillsOff), &x.SkillsOff)
@@ -111,6 +113,10 @@ func (s *Store) sessions(ctx context.Context, where string, args ...any) ([]Sess
 		_ = json.Unmarshal([]byte(always), &x.SkillsAlways)
 		if x.SkillsAlways == nil {
 			x.SkillsAlways = []string{}
+		}
+		_ = json.Unmarshal([]byte(secrets), &x.Secrets)
+		if x.Secrets == nil {
+			x.Secrets = []string{}
 		}
 		x.Created, _ = time.Parse(time.RFC3339Nano, created)
 		if archived.Valid {
@@ -265,6 +271,16 @@ func (s *Store) SetSessionFlows(ctx context.Context, id string, names []string) 
 	}
 	b, _ := json.Marshal(names)
 	_, err := s.db.ExecContext(ctx, `UPDATE sessions SET flows = ? WHERE id = ?`, string(b), id)
+	return err
+}
+
+// SetSessionSecrets sets the secrets a session receives, by name.
+func (s *Store) SetSessionSecrets(ctx context.Context, id string, names []string) error {
+	if names == nil {
+		names = []string{}
+	}
+	b, _ := json.Marshal(names)
+	_, err := s.db.ExecContext(ctx, `UPDATE sessions SET secrets = ? WHERE id = ?`, string(b), id)
 	return err
 }
 
