@@ -20,6 +20,75 @@
   font-size: 13px;
   color: var(--dim);
 }
+.st-section + .st-section {
+  margin-top: 32px;
+}
+
+/* The version: what runs, what is newer, and the way there, on one line. */
+.st-update {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-height: 56px;
+  margin-top: 12px;
+  padding: 10px 12px 10px 16px;
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+.st-update-tags {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.st-update-tags svg {
+  color: var(--dim);
+}
+.st-update-tags a {
+  border-radius: 3px;
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+.st-update-tags a:hover {
+  text-decoration-thickness: 2px;
+}
+.st-update-note {
+  display: inline-flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--dim);
+}
+.st-update-note svg {
+  flex: none;
+}
+.st-update-note[data-ok] svg {
+  color: var(--ok);
+}
+.st-update-note[data-wait] svg {
+  color: var(--wait);
+}
+.st-update .btn {
+  margin-left: auto;
+}
+.st-update-check + .btn {
+  margin-left: 0;
+}
+.st-update-check[data-busy] .i-sync {
+  animation: spin 900ms linear infinite;
+}
+.st-update-error {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--fail-text);
+  overflow-wrap: anywhere;
+}
 
 /* The theme choices: each one a small Orla drawn in its own colours. */
 .st-themes {
@@ -200,7 +269,8 @@
   .st-theme-mark {
     transition: none;
   }
-  .st-theme-mark svg {
+  .st-theme-mark svg,
+  .st-update-check[data-busy] .i-sync {
     animation: none;
   }
 }

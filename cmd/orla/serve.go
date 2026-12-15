@@ -28,6 +28,7 @@ import (
 	"github.com/byjuliocesa/orla/internal/session"
 	"github.com/byjuliocesa/orla/internal/store"
 	"github.com/byjuliocesa/orla/internal/terminal"
+	"github.com/byjuliocesa/orla/internal/update"
 	"github.com/byjuliocesa/orla/internal/webui"
 )
 
@@ -166,6 +167,7 @@ func serve(args []string) error {
 			Uploads:     filepath.Join(*dataDir, "uploads"),
 			Automations: automations,
 			WhatsApp:    whatsapp,
+			Updater:     update.New(server.Interruptible(db, terminals)),
 			Shelf:       shelf,
 			Agents: []server.Agent{{
 				ID: "claude", Name: "Claude Code", Status: claude.Status,

@@ -19,6 +19,7 @@ import (
 	"github.com/byjuliocesa/orla/internal/session"
 	"github.com/byjuliocesa/orla/internal/store"
 	"github.com/byjuliocesa/orla/internal/terminal"
+	"github.com/byjuliocesa/orla/internal/update"
 )
 
 // Deps are the core services the API exposes.
@@ -49,12 +50,15 @@ type Deps struct {
 	Titler func(ctx context.Context, prompt string) (string, error)
 	// WhatsApp carries messages between Orla and the owner through comms-hub; nil leaves it off.
 	WhatsApp *channel.WhatsApp
+	// Updater replaces this Orla with the latest release; nil serves no update routes.
+	Updater *update.Updater
 	// UI serves the web client at every path outside the API. Nil serves a note saying the
 	// binary was built without it.
 	UI http.Handler
 }
 
 type Server struct {
+	updater     *update.Updater
 	whatsapp    *channel.WhatsApp
 	automations *automation.Manager
 	shelf       *library.Manager
@@ -96,7 +100,7 @@ type cachedContext struct {
 func New(d Deps) http.Handler {
 	s := &Server{
 		log: d.Log, terminals: d.Terminals, store: d.Store, bus: d.Bus, sessions: d.Sessions,
-		hookURL: d.HookURL, worktrees: d.Worktrees, uploads: d.Uploads, titler: d.Titler, contexter: d.Contexter, contexts: map[string]cachedContext{}, library: d.Library, libraries: map[string]cachedLibrary{}, automations: d.Automations, whatsapp: d.WhatsApp, shelf: d.Shelf, agents: d.Agents, logins: map[string]*signIn{},
+		hookURL: d.HookURL, worktrees: d.Worktrees, uploads: d.Uploads, titler: d.Titler, contexter: d.Contexter, contexts: map[string]cachedContext{}, library: d.Library, libraries: map[string]cachedLibrary{}, automations: d.Automations, whatsapp: d.WhatsApp, shelf: d.Shelf, agents: d.Agents, updater: d.Updater, logins: map[string]*signIn{},
 	}
 
 	api := http.NewServeMux()
@@ -158,6 +162,10 @@ func New(d Deps) http.Handler {
 	api.HandleFunc("POST /v1/whatsapp/earlier", s.earlierWhatsApp)
 	api.HandleFunc("PUT /v1/prefs/{key}", s.putPref)
 	api.HandleFunc("GET /v1/files", s.files)
+	if d.Updater != nil {
+		api.HandleFunc("GET /v1/update", s.getUpdate)
+		api.HandleFunc("POST /v1/update", s.applyUpdate)
+	}
 	api.HandleFunc("POST /v1/sessions/{id}/runs", s.startRun)
 	api.HandleFunc("POST /v1/sessions/{id}/cancel", s.cancelRun)
 	api.HandleFunc("GET /v1/sessions/{id}/events", s.streamEvents)

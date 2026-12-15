@@ -18,6 +18,7 @@ import { api } from '@/lib/api';
 import { sessionName, toolSummary } from '@/lib/format';
 import { useMedia, useNow, useOverview, usePending } from '@/lib/hooks';
 import { useRoute } from '@/lib/route';
+import { useUpdate } from '@/lib/update';
 
 function stored(key: string): string | null {
   if (typeof window === 'undefined') return null; // prerendering
@@ -44,6 +45,7 @@ export default function Panel() {
   const [resizing, setResizing] = useState(false);
   const overview = useOverview();
   const pending = usePending();
+  const update = useUpdate();
   const now = useNow(15_000);
   const wide = useMedia('(min-width: 1280px)');
   const phone = useMedia('(max-width: 860px)');
@@ -184,7 +186,7 @@ export default function Panel() {
       );
       break;
     case 'settings':
-      main = <SettingsView onBack={() => (route.session ? go({ view: 'session', session: route.session }) : home())} />;
+      main = <SettingsView update={update} onBack={() => (route.session ? go({ view: 'session', session: route.session }) : home())} />;
       break;
     case 'new':
       main = (
@@ -272,6 +274,7 @@ export default function Panel() {
         go={go}
         sessions={sessions}
         pending={pending}
+        update={update.status?.available ? update.status.latest : update.status?.installed}
         loaded={loaded}
         logout={() => void logout()}
         rail={rail}

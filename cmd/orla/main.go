@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/byjuliocesa/orla/internal/update"
 )
 
 const usage = `Usage: orla <command> [flags]
@@ -19,6 +21,7 @@ Commands:
   watch [session]       Follow a session's steps live (default: the latest session)
   approve <s> <a>       Answer a permission request (-deny to refuse)
   hooks                 Show what Claude Code does in Orla terminals (install, uninstall, print)
+  version               Print the release this is, or "dev" for a build from source
 
 Run "orla <command> -h" for the flags of a command.
 `
@@ -51,6 +54,12 @@ func main() {
 		err = hooks(args)
 	case "hook":
 		err = hook(args)
+	case "version":
+		if update.Version == "" {
+			fmt.Println("dev")
+		} else {
+			fmt.Println(update.Version)
+		}
 	case "help":
 		fmt.Print(usage)
 	default:

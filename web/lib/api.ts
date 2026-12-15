@@ -1,4 +1,5 @@
 import type { WhatsAppStatus } from '@/components/WhatsAppView';
+import type { UpdateStatus } from './update';
 import type { AgentInfo, EnvLink, EnvList, McpInput, McpList, Automation, AutomationLine, ChangedFile, LibraryStatus, SavedSession, Changes, Flow, FlowStep, MergeState, OrlaEvent, PendingApproval, Repo, SecretList, Session, TerminalInfo, Worktree } from './types';
 
 /** The browser is not logged in, or its login ended. */
@@ -163,6 +164,9 @@ export const api = {
     call<LibraryStatus>('POST', `/v1/library/${action}`, body),
   saveSession: (session: string) => call<SavedSession>('POST', `/v1/sessions/${session}/save`),
   openSaved: (key: string, cwd: string) => call<Session>('POST', '/v1/library/open', { key, cwd }),
+  /** Without check it answers at once; 'cached' asks GitHub when the last answer is old, 'now' always. */
+  update: (check?: 'cached' | 'now') => call<UpdateStatus>('GET', `/v1/update${check ? `?check=${check}` : ''}`),
+  applyUpdate: (interrupt: string[]) => call<UpdateStatus>('POST', '/v1/update', { interrupt }),
   whatsapp: () => call<WhatsAppStatus>('GET', '/v1/whatsapp'),
   setWhatsApp: (c: { session: string; others?: string }) => call<WhatsAppStatus>('PUT', '/v1/whatsapp', c),
   sendWhatsApp: (text: string) => call<{ sent: boolean }>('POST', '/v1/whatsapp/send', { text }),

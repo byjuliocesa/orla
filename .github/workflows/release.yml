@@ -79,7 +79,7 @@ jobs:
           GOARCH: amd64
           CGO_ENABLED: '0'
         run: |
-          make
+          make VERSION="${{ steps.version.outputs.tag }}"
           name="orla-${{ steps.version.outputs.tag }}-linux-amd64"
           mkdir "$name"
           cp orla README.md LICENSE "$name/"

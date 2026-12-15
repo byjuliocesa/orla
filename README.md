@@ -23,11 +23,25 @@ internal/engine/loop/ Engine B: Orla's own agent loop
 internal/provider/   Model provider APIs for engine B
 internal/mcp/        MCP server the CLIs connect to
 internal/channel/    WhatsApp, through comms-hub
+internal/update/     Updates Orla from its GitHub releases
 internal/webui/      Serves the web client embedded in the binary
 web/                 The web client: React + Vite, built as static files
 ```
 
-## Running
+## Installing
+
+On Linux x86_64, this installs the latest release in `~/.local/bin` and runs it as a systemd user
+service on `127.0.0.1:4410`:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/byjuliocesa/orla/main/install.sh | sh
+```
+
+Settings shows the version installed and, when there is a newer release, a button that downloads
+it, checks its sha256, swaps the binary and restarts the service. It asks first when a run or a
+terminal is open. The version before stays in `~/.local/bin/orla.previous`.
+
+## Running from source
 
 ```bash
 make                     # builds the web client and the binary with it embedded (needs Node 22+)
@@ -149,6 +163,8 @@ A request with the cookie that changes something must come from Orla's own pages
 | `GET /v1/sessions/{id}/merge` | What merging the worktree's branch into its base would do: commits ahead and behind, conflicts. |
 | `POST /v1/sessions/{id}/merge` | Merge it, in the work tree that has the base checked out. 409 with git's words when it cannot. |
 | `DELETE /v1/sessions/{id}/worktree` | Remove the session's worktree; uncommitted work goes to a stash, an unmerged branch stays. |
+| `GET /v1/update` | The version running, the latest release and what a restart would cut. `?check=cached` asks GitHub at most every 30 minutes, `?check=now` always. |
+| `POST /v1/update` | Install the latest release and restart: `{"interrupt": ["run_...", "term_..."]}`, the activity it may cut. With anything else running it installs and leaves the restart for another call. 409 in a build from source. |
 | `GET /v1/whatsapp` | The sessions picked for WhatsApp, and whether comms-hub is up (`connected`, `hub`, `note`). |
 | `PUT /v1/whatsapp` | Pick them: `{"session": "...", "others": "..."}`. |
 | `POST /v1/whatsapp/send` | Write the owner through the hub: `{"text": "...", "session": "$ORLA_SESSION"}`. 409 when the hub is down or offline; 501 with `to`. |

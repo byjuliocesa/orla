@@ -351,6 +351,17 @@ export const BracesIcon = () => (
   </Icon>
 );
 
+export const ArrowRight = () => (
+  <Icon>
+    <path d="M3 8h10M9 4l4 4-4 4" />
+  </Icon>
+);
+export const Download = () => (
+  <Icon>
+    <path d="M8 2.8v7M5 7l3 3 3-3M3 13.2h10" />
+  </Icon>
+);
+
 export const SyncIcon = () => (
   <Icon className="icon i-sync">
     <path d="M13 6.5A5.2 5.2 0 0 0 3.6 5" />

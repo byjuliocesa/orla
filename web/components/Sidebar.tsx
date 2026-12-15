@@ -40,6 +40,7 @@ export function Sidebar({
   go,
   sessions,
   pending,
+  update,
   loaded,
   logout,
   rail,
@@ -51,6 +52,8 @@ export function Sidebar({
   sessions: Session[];
   /** What waits on the owner in the Library. */
   pending: Pending[];
+  /** A newer release than the one running. */
+  update?: string;
   loaded: boolean;
   logout: () => void;
   /** Folded to its icons. */
@@ -239,10 +242,12 @@ export function Sidebar({
       </div>
 
       <div className="side-foot">
-        <Tooltip label="Settings" off={!rail}>
+        <Tooltip label={update ? `${update} is available` : 'Settings'} off={!rail && !update}>
           <button className="nav-item side-settings" aria-current={route.view === 'settings' ? 'page' : undefined} onClick={() => go({ view: 'settings' })}>
             <Settings />
             <span className="label">Settings</span>
+            {update && <PendingDot level="warn" />}
+            {update && <span className="visually-hidden">, {update} is available</span>}
           </button>
         </Tooltip>
         <Tooltip label={libraryTip} off={!rail && !alert}>

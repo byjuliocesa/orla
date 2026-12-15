@@ -3254,7 +3254,7 @@ body[data-resizing] iframe {
   margin-left: 6px;
 }
 /* Folded to its icons the dot sits on the icon's corner. */
-[data-side='rail'] .side .side-library .pending-dot {
+[data-side='rail'] .side :is(.side-library, .side-settings) .pending-dot {
   position: absolute;
   top: 6px;
   right: 6px;

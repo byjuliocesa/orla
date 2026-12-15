@@ -1,7 +1,9 @@
 import '@/styles/settings.css';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { readTheme, saveTheme, THEMES, type Theme } from '@/lib/theme';
+import type { Update } from '@/lib/update';
 import { ArrowLeft, Check } from './Icons';
+import { UpdateRow } from './UpdateRow';
 
 const NAMES: Record<Theme, { name: string; hint: string }> = {
   blue: { name: 'Night blue', hint: 'The sea at night. The default.' },
@@ -9,8 +11,8 @@ const NAMES: Record<Theme, { name: string; hint: string }> = {
   white: { name: 'White', hint: 'Dark text on a light ground, for daylight.' },
 };
 
-/** Settings of this browser: for now, the ground Orla is drawn on. */
-export function SettingsView({ onBack }: { onBack: () => void }) {
+/** The version of this Orla, and the ground this browser draws it on. */
+export function SettingsView({ onBack, update }: { onBack: () => void; update: Update }) {
   return (
     <div className="lib st">
       <header className="lib-headbar">
@@ -23,6 +25,10 @@ export function SettingsView({ onBack }: { onBack: () => void }) {
       </header>
       <div className="st-scroll">
         <div className="st-col">
+          <section className="st-section" aria-labelledby="st-version">
+            <h2 id="st-version">Version</h2>
+            <UpdateRow update={update} />
+          </section>
           <section className="st-section" aria-labelledby="st-theme">
             <h2 id="st-theme">Theme</h2>
             <p className="st-lead">The ground of every screen, the login included. Kept in this browser.</p>

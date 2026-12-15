@@ -86,6 +86,20 @@ You may be running inside an Orla session right now: `ORLA_RUN` in your environm
   work goes to a git stash, never lost.
 - Settings (sidebar) picks the theme: night blue (default), black or white, for every screen and
   the login, kept in this browser (`orla-theme` in localStorage).
+- Settings also shows the version installed. Orla asks GitHub hourly for a newer release; when there
+  is one, Settings in the sidebar gets a yellow dot and the page an *Update* button. It downloads the
+  release (linux-amd64), checks its sha256, swaps the executable atomically (the one before stays
+  beside it as `orla.previous`) and restarts the systemd user service Orla runs in (`orla.service`).
+  With a run or a terminal open it asks first: headless runs go on by themselves after the restart,
+  terminals close. If something else started meanwhile, the release stays installed and a *Restart*
+  button waits. An Orla not run by systemd --user cannot restart itself, and the page says to
+  restart it. A build from source (`make`) has no version: it shows `dev`, is never offered an
+  update, and changes to release versions by running the installer. `orla version` prints it. Over
+  the API: `GET /v1/update`, `POST /v1/update`; never call the second without the owner asking.
+- To install on a new Linux machine: `curl -fsSL
+  https://raw.githubusercontent.com/byjuliocesa/orla/main/install.sh | sh` puts the latest release in
+  `~/.local/bin` and creates and starts `orla.service`, on `127.0.0.1:4410` only. Over an Orla
+  already running it swaps the binary, keeps the service file and leaves the restart to the owner.
 - The timeline draws a session's newest 20 messages; "Show earlier" at the top adds 20 more, and a
   chapter link draws back as far as its message. A long session stays fast to type in.
   Page Up and Page Down scroll the timeline from anywhere, the prompt included (Page Up at the top
