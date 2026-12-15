@@ -208,7 +208,14 @@ func probeStdio(ctx context.Context, command string, args []string, env map[stri
 	fail := func(err error) (int, error) {
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			err = fmt.Errorf("the server did not answer in %d seconds", int(stdioWait.Seconds()))
-		} else if t := tail.String(); t != "" {
+		} else {
+			// Stderr is complete only once the command was waited for.
+			_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+			_ = cmd.Wait()
+			t := tail.String()
+			if t == "" {
+				return 0, err
+			}
 			for _, v := range env {
 				if v != "" {
 					t = strings.ReplaceAll(t, v, "…")
