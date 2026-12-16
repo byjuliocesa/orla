@@ -263,6 +263,9 @@ func TestReleaseLeavesTheSkillOnThisMachine(t *testing.T) {
 // A new machine that wrote its key before joining must not stop on the list of machines.
 func TestMachinesListsFromBothSidesAreJoined(t *testing.T) {
 	ctx := context.Background()
+	for _, k := range []string{"GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL"} {
+		t.Setenv(k, "t@t")
+	}
 	remote := filepath.Join(t.TempDir(), "remote.git")
 	if out, err := exec.Command("git", "init", "--bare", "-b", "main", remote).CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)
