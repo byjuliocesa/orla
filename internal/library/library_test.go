@@ -259,3 +259,33 @@ func TestReleaseLeavesTheSkillOnThisMachine(t *testing.T) {
 		t.Fatal("Codex still links to it")
 	}
 }
+
+// A new machine that wrote its key before joining must not stop on the list of machines.
+func TestMachinesListsFromBothSidesAreJoined(t *testing.T) {
+	ctx := context.Background()
+	remote := filepath.Join(t.TempDir(), "remote.git")
+	if out, err := exec.Command("git", "init", "--bare", "-b", "main", remote).CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	write := func(m *Manager, line string) {
+		if err := os.MkdirAll(filepath.Dir(m.mcpPath(mcpMachines)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(m.mcpPath(mcpMachines), []byte(line+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a, b := machine(t), machine(t)
+	write(a, "ssh-ed25519 AAAAa a")
+	if err := a.Connect(ctx, remote); err != nil {
+		t.Fatal(err)
+	}
+	write(b, "ssh-ed25519 AAAAb b")
+	if err := b.Connect(ctx, remote); err != nil {
+		t.Fatal(err)
+	}
+	keys := b.readMachines()
+	if len(keys) != 2 {
+		t.Fatalf("machines: %v", keys)
+	}
+}

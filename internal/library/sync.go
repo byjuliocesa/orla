@@ -257,17 +257,25 @@ func (m *Manager) syncLocked(ctx context.Context, first bool) (err error) {
 	}
 	if _, err := m.git(ctx, "rev-parse", "--verify", "-q", "origin/"+branch); err == nil {
 		args := []string{"merge", "--no-edit", "origin/" + branch}
-		if first {
-			// The library here and the remote may have started apart.
+		if _, err := m.git(ctx, "merge-base", "HEAD", "origin/"+branch); err != nil || first {
+			// The library here and the remote may have started apart, and a sync that stopped
+			// on a conflict leaves them so for the next one.
 			args = append(args, "--allow-unrelated-histories")
 		}
 		if _, err := m.git(ctx, args...); err != nil {
 			files, _ := m.git(ctx, "diff", "--name-only", "--diff-filter=U")
-			_, _ = m.git(ctx, "merge", "--abort")
-			if files != "" {
-				return &ConflictError{Files: strings.Split(files, "\n")}
+			if files == MCPDir+"/"+mcpMachines {
+				if err := m.joinMachines(ctx, branch); err != nil {
+					_, _ = m.git(ctx, "merge", "--abort")
+					return err
+				}
+			} else {
+				_, _ = m.git(ctx, "merge", "--abort")
+				if files != "" {
+					return &ConflictError{Files: strings.Split(files, "\n")}
+				}
+				return err
 			}
-			return err
 		}
 	}
 	if _, err := m.git(ctx, "push", "-u", "origin", "HEAD"); err != nil {
@@ -289,6 +297,32 @@ func (m *Manager) linkConfig() {
 	if err := LinkConfig(m.Root, m.Home); err != nil && m.Log != nil {
 		m.Log.Warn("library config", "err", err)
 	}
+}
+
+// joinMachines finishes a merge stopped only on the list of machines: it is one key per line, so
+// both sides' lines are kept.
+func (m *Manager) joinMachines(ctx context.Context, branch string) error {
+	name := MCPDir + "/" + mcpMachines
+	theirs, err := m.git(ctx, "show", "origin/"+branch+":"+name)
+	if err != nil {
+		return err
+	}
+	ours, err := m.git(ctx, "show", "HEAD:"+name)
+	if err != nil {
+		return err
+	}
+	if err := writeFile(m.mcpPath(mcpMachines), []byte(theirs+"\n"+ours+"\n"), 0o644); err != nil {
+		return err
+	}
+	_, lines := m.machineLines()
+	if err := writeFile(m.mcpPath(mcpMachines), []byte(strings.Join(lines, "\n")+"\n"), 0o644); err != nil {
+		return err
+	}
+	if _, err := m.git(ctx, "add", "--", name); err != nil {
+		return err
+	}
+	_, err = m.git(ctx, "commit", "-q", "--no-edit")
+	return err
 }
 
 // ConflictError lists the files both sides changed.
