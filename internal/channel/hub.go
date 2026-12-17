@@ -38,6 +38,12 @@ var ErrNotConnected = errors.New("WhatsApp is not connected: comms-hub is down o
 // ErrNoOwner is returned when comms-hub has nobody to write to.
 var ErrNoOwner = errors.New("comms-hub has no owner set, or the owner is not on WhatsApp")
 
+// ErrNotAllowed is returned when the owner has not let Orla write to a contact.
+var ErrNotAllowed = errors.New("the owner has not allowed this contact: comms contact add <number> --system orla")
+
+// ErrTooMany is returned when the hub's limit of messages to a contact is reached.
+var ErrTooMany = errors.New("too many messages to this contact: wait before writing again")
+
 // ErrNoMessage is returned when a reply names a message the hub never got.
 var ErrNoMessage = errors.New("no such message: a reply answers one that arrived")
 
@@ -114,11 +120,20 @@ func (h *Hub) Connected(ctx context.Context) (bool, error) {
 // message the hub received, to whoever wrote it. It returns the sent message's id, which comes
 // back as reply_to when the owner answers quoting it.
 func (h *Hub) Send(ctx context.Context, text, replyTo string) (string, error) {
+	return h.post(ctx, map[string]string{"text": text, "reply_to": replyTo})
+}
+
+// SendTo writes first to a contact the owner allowed in the hub, by phone number.
+func (h *Hub) SendTo(ctx context.Context, to, text string) (string, error) {
+	return h.post(ctx, map[string]string{"text": text, "to": to})
+}
+
+func (h *Hub) post(ctx context.Context, msg map[string]string) (string, error) {
 	c, err := h.creds()
 	if err != nil {
 		return "", err
 	}
-	body, _ := json.Marshal(map[string]string{"text": text, "reply_to": replyTo})
+	body, _ := json.Marshal(msg)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.URL+"/v1/send", bytes.NewReader(body))
 	if err != nil {
 		return "", err
@@ -144,6 +159,10 @@ func (h *Hub) Send(ctx context.Context, text, replyTo string) (string, error) {
 		return "", ErrNoOwner
 	case http.StatusNotFound:
 		return "", ErrNoMessage
+	case http.StatusForbidden:
+		return "", ErrNotAllowed
+	case http.StatusTooManyRequests:
+		return "", ErrTooMany
 	case http.StatusUnauthorized:
 		return "", errors.New("comms-hub refused Orla's token (comms-hub.json)")
 	}

@@ -46,8 +46,8 @@ func TestHubEventsTakeOnlyTheHubToken(t *testing.T) {
 			t.Errorf("token %q = %d, want %d", token, res.StatusCode, want)
 		}
 	}
-	if res := request(t, srv, "POST", "/v1/whatsapp/send", testToken, map[string]string{"to": "5571900000000", "text": "x"}); res.StatusCode != http.StatusNotImplemented {
-		t.Errorf("send to a contact = %d", res.StatusCode)
+	if res := request(t, srv, "POST", "/v1/whatsapp/send", testToken, map[string]string{"to": "5571900000000", "text": "x"}); res.StatusCode != http.StatusConflict {
+		t.Errorf("send to a contact with the hub down = %d", res.StatusCode)
 	}
 	if res := request(t, srv, "POST", "/v1/whatsapp/earlier", testToken, map[string]string{"message": "x"}); res.StatusCode != http.StatusNotImplemented {
 		t.Errorf("earlier = %d", res.StatusCode)

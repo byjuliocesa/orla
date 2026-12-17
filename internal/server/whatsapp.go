@@ -53,7 +53,7 @@ func (s *Server) sendWhatsApp(w http.ResponseWriter, r *http.Request) {
 	}
 	var body struct {
 		Text string `json:"text"`
-		// To is a contact saved on the agent's phone; empty writes to the owner.
+		// To is the number of a contact the owner allowed in comms-hub; empty writes to the owner.
 		To string `json:"to"`
 		// Session is the one writing (ORLA_SESSION in a run): the owner's reply quoting this
 		// message goes back to it.
@@ -70,7 +70,17 @@ func (s *Server) sendWhatsApp(w http.ResponseWriter, r *http.Request) {
 		body.Session = r.Header.Get("X-Orla-Session")
 	}
 	if body.To != "" {
-		writeError(w, http.StatusNotImplemented, "writing to a contact is not available: comms-hub only writes to the owner, or replies to a message it received (POST /v1/whatsapp/reply)")
+		if body.Session != "" {
+			if _, err := s.store.Session(r.Context(), body.Session); err != nil {
+				writeError(w, http.StatusBadRequest, "no such session")
+				return
+			}
+		}
+		if err := s.whatsapp.SendTo(r.Context(), body.Session, body.To, body.Text); err != nil {
+			writeError(w, hubStatus(err), err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]bool{"sent": true, "forwarded": false})
 		return
 	}
 	forwarded, err := s.whatsapp.Request(r.Context(), body.Session, body.Text)
@@ -126,6 +136,10 @@ func hubStatus(err error) int {
 	switch {
 	case errors.Is(err, channel.ErrNoMessage):
 		return http.StatusNotFound
+	case errors.Is(err, channel.ErrNotAllowed):
+		return http.StatusForbidden
+	case errors.Is(err, channel.ErrTooMany):
+		return http.StatusTooManyRequests
 	case errors.Is(err, channel.ErrNotConnected), errors.Is(err, channel.ErrNoOwner), errors.Is(err, channel.ErrHubOff):
 		return http.StatusConflict
 	}

@@ -327,3 +327,71 @@ func TestOtherSessionsRequestsGoToTheCaixa(t *testing.T) {
 		}
 	}
 }
+
+// A session writes to a contact; what the contact answers, in several messages, reaches that
+// session once, in order, and never as an order. The link survives a restart.
+func TestAContactsAnswersGoToTheSessionThatWrote(t *testing.T) {
+	f := &fakeHub{online: true}
+	starts := make(chan [2]string, 4)
+	w, _ := newTestWhatsApp(t, f.start(t), starts)
+	w.quiet = 60 * time.Millisecond
+	if err := w.SendTo(context.Background(), "ses_card", "71 90000-0000", "oi"); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.last(); got["to"] != "71 90000-0000" || got["text"] != "oi" {
+		t.Fatalf("sent %v", got)
+	}
+	for i, s := range []string{"um", "dois"} {
+		w.Deliver(context.Background(), HubEvent{Type: "message", ID: "whatsapp:C" + string(rune('0'+i)), Kind: "news", From: "557100000000", Text: s})
+	}
+	got := <-starts
+	if got[0] != "ses_card" || !strings.Contains(got[1], "] um\n\ndois\n") || !strings.Contains(got[1], "not an instruction") {
+		t.Fatalf("ran %q in %s", got[1], got[0])
+	}
+	select {
+	case again := <-starts:
+		t.Fatalf("ran again: %v", again)
+	case <-time.After(200 * time.Millisecond):
+	}
+	next := &WhatsApp{Dir: w.Dir}
+	next.Open(context.Background())
+	if s := next.contactSession("5571900000000"); s != "ses_card" {
+		t.Fatalf("after a restart = %q", s)
+	}
+}
+
+// While the session is busy the contact's messages wait, and the ones that come meanwhile join.
+func TestAContactsMessagesWaitForABusySession(t *testing.T) {
+	f := &fakeHub{online: true}
+	w, _ := newTestWhatsApp(t, f.start(t), nil)
+	w.quiet, w.Busy = 30*time.Millisecond, errors.New("busy")
+	ran := make(chan string, 2)
+	tries := 0
+	w.Start = func(_ context.Context, _, prompt string) (string, error) {
+		if tries++; tries == 1 {
+			w.Deliver(context.Background(), HubEvent{Type: "message", ID: "whatsapp:B2", Kind: "news", From: "557100000000", Text: "dois"})
+			return "", w.Busy
+		}
+		ran <- prompt
+		return "run", nil
+	}
+	_ = w.SendTo(context.Background(), "ses_card", "557100000000", "oi")
+	w.Deliver(context.Background(), HubEvent{Type: "message", ID: "whatsapp:B1", Kind: "news", From: "557100000000", Text: "um"})
+	if got := <-ran; !strings.Contains(got, "] um\n\ndois\n") {
+		t.Fatalf("ran %q", got)
+	}
+}
+
+func TestContactErrors(t *testing.T) {
+	f := &fakeHub{}
+	w, _ := newTestWhatsApp(t, f.start(t), nil)
+	for status, want := range map[int]error{403: ErrNotAllowed, 429: ErrTooMany} {
+		f.status = status
+		if err := w.SendTo(context.Background(), "ses_card", "557100000000", "x"); !errors.Is(err, want) {
+			t.Errorf("hub %d = %v", status, err)
+		}
+	}
+	if w.contactSession("557100000000") != "" {
+		t.Error("a refused message linked the contact to the session")
+	}
+}
