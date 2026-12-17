@@ -334,7 +334,7 @@ func TestAContactsAnswersGoToTheSessionThatWrote(t *testing.T) {
 	f := &fakeHub{online: true}
 	starts := make(chan [2]string, 4)
 	w, _ := newTestWhatsApp(t, f.start(t), starts)
-	w.quiet = 60 * time.Millisecond
+	w.quiet = 500 * time.Millisecond
 	if err := w.SendTo(context.Background(), "ses_card", "71 90000-0000", "oi"); err != nil {
 		t.Fatal(err)
 	}
@@ -351,7 +351,7 @@ func TestAContactsAnswersGoToTheSessionThatWrote(t *testing.T) {
 	select {
 	case again := <-starts:
 		t.Fatalf("ran again: %v", again)
-	case <-time.After(200 * time.Millisecond):
+	case <-time.After(700 * time.Millisecond):
 	}
 	next := &WhatsApp{Dir: w.Dir}
 	next.Open(context.Background())
