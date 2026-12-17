@@ -4,7 +4,8 @@
    green is success; nothing else is coloured. */
 
 :root,
-[data-theme='blue'] {
+[data-theme='blue'],
+[data-theme='black'] {
   /* The notes log (Toast), terminal-like on every screen; the login retints it per theme. */
   --lilex: 'Lilex', var(--mono);
   --toast-ground: #071014;
@@ -2148,8 +2149,8 @@ kbd {
   outline: none;
 }
 
-/* Login themes: night blue by default; black and white are picked in settings (stored as orla-theme). */
-.login[data-theme='black'] {
+/* Login themes: night blue by default; black and white are picked in settings (lib/theme.ts). */
+[data-theme='black'] .login {
   --night: #0a0a0a;
   --night-glow: #171717;
   --night-text: #e8e8e8;
@@ -2169,7 +2170,7 @@ kbd {
   --badge-edge: #333333;
 }
 
-.login[data-theme='white'] {
+[data-theme='white'] .login {
   --night: #f2f4f5;
   --night-glow: #ffffff;
   --night-text: #111a1f;
@@ -2186,13 +2187,13 @@ kbd {
   --toast-head: #f2f4f5;
   --toast-hover: rgba(0, 0, 0, 0.06);
   --toast-edge: #d3dadd;
-  --field: rgba(var(--ink), 0.9);
-  --badge-ground: rgba(var(--ink), 0.85);
+  --field: rgba(255, 255, 255, 0.9);
+  --badge-ground: rgba(255, 255, 255, 0.85);
   --badge-edge: #cfd7da;
   color-scheme: light;
 }
 
-.login[data-theme='white'] .toast {
+[data-theme='white'] .login .toast {
   box-shadow: 0 14px 36px rgba(17, 26, 31, 0.14);
 }
 

@@ -90,8 +90,10 @@ You may be running inside an Orla session right now: `ORLA_RUN` in your environm
 - A session can start in a worktree of its own: a branch `orla/<name>` in a folder under
   `~/.local/share/orla/worktrees`. Its Changes tab commits, merges back and removes it. Discarded
   work goes to a git stash, never lost.
-- Settings (sidebar) picks the theme: night blue (default), black or white, for every screen and
-  the login, kept in this browser (`orla-theme` in localStorage).
+- Settings (sidebar) picks the theme: night blue (default), black, white or system, for every screen
+  and the login, kept in this browser (`orla-theme` in localStorage). System follows the device's
+  mode, White in light and Black in dark, and changes with it while Orla is open. The terminals
+  stay dark in every theme.
 - Settings also shows the version installed. Orla asks GitHub hourly for a newer release; when there
   is one, Settings in the sidebar gets a yellow dot and the page an *Update* button. It downloads the
   release (linux-amd64), checks its sha256, swaps the executable atomically (the one before stays

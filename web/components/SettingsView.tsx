@@ -1,6 +1,6 @@
 import '@/styles/settings.css';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
-import { readTheme, saveTheme, THEMES, type Theme } from '@/lib/theme';
+import { readTheme, saveTheme, THEMES, type Ground, type Theme } from '@/lib/theme';
 import type { Update } from '@/lib/update';
 import { ArrowLeft, Check } from './Icons';
 import { UpdateRow } from './UpdateRow';
@@ -9,6 +9,7 @@ const NAMES: Record<Theme, { name: string; hint: string }> = {
   blue: { name: 'Night blue', hint: 'The sea at night. The default.' },
   black: { name: 'Black', hint: 'Neutral greys, no tint.' },
   white: { name: 'White', hint: 'Dark text on a light ground, for daylight.' },
+  system: { name: 'System', hint: 'This device’s mode: White in light, Black in dark.' },
 };
 
 /** The version of this Orla, and the ground this browser draws it on. */
@@ -74,7 +75,14 @@ function ThemePicker() {
           className="st-theme"
           onClick={() => pick(t)}
         >
-          <Preview theme={t} />
+          {t === 'system' ? (
+            <span className="st-split">
+              <Preview ground="white" />
+              <Preview ground="black" />
+            </span>
+          ) : (
+            <Preview ground={t} />
+          )}
           <span className="st-theme-foot">
             <span className="st-theme-text">
               <span className="st-theme-name">{NAMES[t].name}</span>
@@ -90,10 +98,10 @@ function ThemePicker() {
   );
 }
 
-/** A small Orla in that theme's own tokens: the sidebar, a prompt, an answer and the composer. */
-function Preview({ theme }: { theme: Theme }) {
+/** A small Orla in that ground's own tokens: the sidebar, a prompt, an answer and the composer. */
+function Preview({ ground }: { ground: Ground }) {
   return (
-    <span className="st-preview" data-theme={theme === 'blue' ? 'blue' : theme} aria-hidden="true">
+    <span className="st-preview" data-theme={ground} aria-hidden="true">
       <span className="st-pv-side">
         <i className="st-pv-logo" />
         <i />

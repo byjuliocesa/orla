@@ -5,6 +5,7 @@
   overflow-y: auto;
 }
 .st-col {
+  container-type: inline-size;
   max-width: 760px;
   margin: 0 auto;
   padding: 28px 24px 64px;
@@ -93,7 +94,7 @@
 /* The theme choices: each one a small Orla drawn in its own colours. */
 .st-themes {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
 }
 .st-theme {
@@ -256,6 +257,21 @@
   background: var(--accent-fill);
 }
 
+/* System: the white miniature, with the right half of the black one over it. */
+.st-split {
+  position: relative;
+}
+.st-split .st-preview + .st-preview {
+  position: absolute;
+  inset: 0;
+  clip-path: inset(0 0 0 50%);
+}
+
+@container (max-width: 640px) {
+  .st-themes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 @media (max-width: 640px) {
   .st-themes {
     grid-template-columns: 1fr;

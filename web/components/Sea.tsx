@@ -171,6 +171,11 @@ export function Sea({
     const ro = new ResizeObserver(size);
     ro.observe(cv);
     document.addEventListener('visibilitychange', run);
+    const repaint = () => {
+      style();
+      draw();
+    };
+    addEventListener('orla-theme', repaint);
     document.fonts?.ready.then(() => !dead && run());
     run();
     return () => {
@@ -178,6 +183,7 @@ export function Sea({
       cancelAnimationFrame(raf);
       ro.disconnect();
       document.removeEventListener('visibilitychange', run);
+      removeEventListener('orla-theme', repaint);
       aimRef.current = () => {};
     };
   }, [above, covered, restAt, swell, wavelength, fps, charSize, density]);

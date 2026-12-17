@@ -18,15 +18,9 @@ export default function Login() {
   const [token, setToken] = useState('');
   const [state, setState] = useState<SeaState>('idle');
   const [host, setHost] = useState('');
-  const [theme, setTheme] = useState('blue');
   const form = useRef<HTMLFormElement>(null);
   useEffect(() => {
     setHost(window.location.host);
-    // Written by the settings screen; blue until someone picks another.
-    try {
-      const saved = localStorage.getItem('orla-theme');
-      if (saved === 'black' || saved === 'white') setTheme(saved);
-    } catch {}
   }, []);
   const busy = state === 'busy' || state === 'ok';
 
@@ -56,7 +50,7 @@ export default function Login() {
   };
 
   return (
-    <main className="login" data-state={state} data-theme={theme}>
+    <main className="login" data-state={state}>
       <Sea state={state} above={form} fps={30} density={1} />
       <div className="login-side">
         <Lockup height={34} />

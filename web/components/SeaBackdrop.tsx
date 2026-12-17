@@ -58,10 +58,12 @@ export function SeaBackdrop({ up }: { up: boolean }) {
     document.fonts?.ready.then(() => !dead && draw());
     draw();
     addEventListener('resize', later);
+    addEventListener('orla-theme', draw);
     return () => {
       dead = true;
       clearTimeout(t);
       removeEventListener('resize', later);
+      removeEventListener('orla-theme', draw);
     };
   }, []);
 
