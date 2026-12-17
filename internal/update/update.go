@@ -31,10 +31,13 @@ import (
 var (
 	Version  = ""
 	endpoint = "https://api.github.com/repos/byjuliocesa/orla/releases/latest"
+	// latestPage redirects to the page of the latest release, whose name is the tag.
+	latestPage = "https://github.com/byjuliocesa/orla/releases/latest"
 )
 
 const (
-	// GitHub allows 60 unauthenticated requests an hour per address.
+	// GitHub's API allows 60 unauthenticated requests an hour per address, shared with every other
+	// program there.
 	checkEvery = 30 * time.Minute
 	// maxArchive and maxBinary bound what a release may unpack to.
 	maxArchive = 200 << 20
@@ -79,12 +82,14 @@ type Status struct {
 }
 
 type release struct {
-	Tag    string `json:"tag_name"`
-	Page   string `json:"html_url"`
-	Assets []struct {
-		Name string `json:"name"`
-		URL  string `json:"browser_download_url"`
-	} `json:"assets"`
+	Tag    string  `json:"tag_name"`
+	Page   string  `json:"html_url"`
+	Assets []asset `json:"assets"`
+}
+
+type asset struct {
+	Name string `json:"name"`
+	URL  string `json:"browser_download_url"`
 }
 
 func (r release) asset(name string) string {
@@ -96,10 +101,14 @@ func (r release) asset(name string) string {
 	return ""
 }
 
+// folderOf is the folder inside a release's archive, which is named after it.
+func folderOf(tag string) string { return "orla-" + tag + "-linux-amd64" }
+
 type Updater struct {
-	current, endpoint, exe, unit string
-	restart                      func(ctx context.Context, unit string) error
-	activity                     func(ctx context.Context) ([]Activity, error)
+	current, endpoint, latestPage, exe, unit string
+
+	restart  func(ctx context.Context, unit string) error
+	activity func(ctx context.Context) ([]Activity, error)
 
 	checking sync.Mutex // one request to GitHub at a time
 
@@ -117,8 +126,8 @@ func New(activity func(ctx context.Context) ([]Activity, error)) *Updater {
 	exe, _ := os.Executable()
 	cgroup, _ := os.ReadFile("/proc/self/cgroup")
 	return &Updater{
-		current: Version, endpoint: endpoint, exe: exe, state: Idle, activity: activity, restart: systemctlRestart,
-		unit: userUnit(string(cgroup), os.Getenv("SYSTEMD_EXEC_PID"), os.Getpid()),
+		current: Version, endpoint: endpoint, latestPage: latestPage, exe: exe, state: Idle, activity: activity,
+		restart: systemctlRestart, unit: userUnit(string(cgroup), os.Getenv("SYSTEMD_EXEC_PID"), os.Getpid()),
 	}
 }
 
@@ -215,6 +224,9 @@ func (u *Updater) fetchLatest(ctx context.Context) (release, error) {
 	defer cancel()
 	var rel release
 	body, err := get(ctx, u.endpoint)
+	if refused, ok := errors.AsType[statusError](err); ok && (refused.code == http.StatusForbidden || refused.code == http.StatusTooManyRequests) {
+		return fromPage(ctx, u.latestPage)
+	}
 	if err != nil {
 		return rel, err
 	}
@@ -228,8 +240,52 @@ func (u *Updater) fetchLatest(ctx context.Context) (release, error) {
 	return rel, nil
 }
 
+// fromPage finds the latest release without the API, whose hourly requests ran out: the tag from
+// where latest redirects to, the files' addresses from the names the release workflow gives them.
+func fromPage(ctx context.Context, latest string) (release, error) {
+	const spent = "GitHub got too many requests from this network in the last hour, and its releases page "
+	const later = ". Try again in an hour"
+	res, err := request(ctx, http.MethodHead, latest)
+	if refused, ok := errors.AsType[statusError](err); ok {
+		return release{}, fmt.Errorf(spent+"answered %s"+later, refused.status)
+	}
+	if errors.Is(err, context.Canceled) {
+		return release{}, err
+	}
+	if err != nil {
+		return release{}, errors.New(spent + "could not be reached" + later)
+	}
+	res.Body.Close()
+	tag := path.Base(res.Request.URL.Path)
+	if _, ok := parse(tag); !ok {
+		return release{}, errors.New(spent + "shows no release" + later)
+	}
+	releases := strings.TrimSuffix(latest, "/latest")
+	archive := folderOf(tag) + ".tar.gz"
+	file := func(name string) asset {
+		return asset{Name: name, URL: releases + "/download/" + tag + "/" + name}
+	}
+	return release{Tag: tag, Page: releases + "/tag/" + tag, Assets: []asset{file(archive), file(archive + ".sha256")}}, nil
+}
+
+// statusError is an answer other than 200.
+type statusError struct {
+	code   int
+	status string
+}
+
+func (e statusError) Error() string { return "GitHub answered " + e.status }
+
 func get(ctx context.Context, url string) (io.ReadCloser, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	res, err := request(ctx, http.MethodGet, url)
+	if err != nil {
+		return nil, err
+	}
+	return res.Body, nil
+}
+
+func request(ctx context.Context, method, url string) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, method, url, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -240,9 +296,9 @@ func get(ctx context.Context, url string) (io.ReadCloser, error) {
 	}
 	if res.StatusCode != http.StatusOK {
 		res.Body.Close()
-		return nil, fmt.Errorf("GitHub answered %s", res.Status)
+		return nil, statusError{res.StatusCode, res.Status}
 	}
-	return res.Body, nil
+	return res, nil
 }
 
 // Apply installs the latest release, if it is newer than the one on disk, and restarts Orla. It
@@ -315,7 +371,7 @@ func (u *Updater) install(ctx context.Context, rel release) error {
 	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
 		return fmt.Errorf("releases are built for linux-amd64, and this is %s-%s", runtime.GOOS, runtime.GOARCH)
 	}
-	folder := "orla-" + rel.Tag + "-linux-amd64"
+	folder := folderOf(rel.Tag)
 	archive := folder + ".tar.gz"
 	if rel.asset(archive) == "" || rel.asset(archive+".sha256") == "" {
 		return fmt.Errorf("release %s lacks %s or its .sha256", rel.Tag, archive)

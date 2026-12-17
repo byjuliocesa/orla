@@ -174,3 +174,83 @@ func TestUserUnit(t *testing.T) {
 		}
 	}
 }
+
+// withoutAPI is a GitHub whose API answers status. Its releases page redirects to tag, or answers
+// 503 when tag is empty.
+func withoutAPI(t *testing.T, status int, tag string, corrupt bool) *Updater {
+	t.Helper()
+	mux := http.NewServeMux()
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	mux.HandleFunc("/api", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(status) })
+	mux.HandleFunc("/releases/latest", func(w http.ResponseWriter, r *http.Request) {
+		if tag == "" {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		http.Redirect(w, r, "/releases/tag/"+tag, http.StatusFound)
+	})
+	mux.HandleFunc("/releases/tag/", func(http.ResponseWriter, *http.Request) {})
+	if tag != "" {
+		files := strings.TrimSuffix(fakeRelease(t, tag, tag, corrupt), "/latest")
+		mux.HandleFunc("/releases/download/"+tag+"/{name}", func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, files+"/"+r.PathValue("name"), http.StatusFound)
+		})
+	}
+	u, _ := updater(t, srv.URL+"/api", &[]Activity{})
+	u.latestPage = srv.URL + "/releases/latest"
+	u.Check(t.Context(), true)
+	return u
+}
+
+func TestSpentAPIFallsBackToTheReleasesPage(t *testing.T) {
+	for _, status := range []int{http.StatusForbidden, http.StatusTooManyRequests} {
+		u := withoutAPI(t, status, "v0.1.10", false)
+		s, _ := u.Status(t.Context())
+		if !s.Available || s.Latest != "v0.1.10" || s.Error != "" || !strings.HasSuffix(s.Notes, "/releases/tag/v0.1.10") {
+			t.Fatalf("%d: %+v", status, s)
+		}
+		if err := u.Apply(nil); err != nil {
+			t.Fatal(err)
+		}
+		settle(t, u, Restarting)
+		if !strings.Contains(read(t, u.exe), "echo v0.1.10") {
+			t.Fatalf("%d: the executable was not swapped", status)
+		}
+	}
+}
+
+func TestFallbackStillChecksTheSum(t *testing.T) {
+	u := withoutAPI(t, http.StatusForbidden, "v0.1.10", true)
+	if err := u.Apply(nil); err != nil {
+		t.Fatal(err)
+	}
+	if s := settle(t, u, Idle); !strings.Contains(s.Error, "sha256 does not match") || read(t, u.exe) != "old" {
+		t.Fatalf("%+v", s)
+	}
+}
+
+func TestBothWaysFailing(t *testing.T) {
+	const spent = "Could not check for updates: GitHub got too many requests from this network in the last hour, and its releases page "
+	says := func(u *Updater, want string) {
+		t.Helper()
+		if s, _ := u.Status(t.Context()); s.Error != spent+want+". Try again in an hour" || s.Available {
+			t.Errorf("%+v", s)
+		}
+	}
+	u := withoutAPI(t, http.StatusForbidden, "", false)
+	says(u, "answered 503 Service Unavailable")
+	says(withoutAPI(t, http.StatusForbidden, "nightly", false), "shows no release")
+	gone := httptest.NewServer(nil)
+	u.latestPage = gone.URL + "/releases/latest"
+	gone.Close()
+	u.Check(t.Context(), true)
+	says(u, "could not be reached")
+}
+
+func TestOtherFailuresDoNotFallBack(t *testing.T) {
+	u := withoutAPI(t, http.StatusInternalServerError, "v0.1.10", false)
+	if s, _ := u.Status(t.Context()); s.Available || s.Error != "Could not check for updates: GitHub answered 500 Internal Server Error" {
+		t.Fatalf("%+v", s)
+	}
+}

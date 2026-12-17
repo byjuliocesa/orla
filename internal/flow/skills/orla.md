@@ -104,6 +104,10 @@ You may be running inside an Orla session right now: `ORLA_RUN` in your environm
   restart it. A build from source (`make`) has no version: it shows `dev`, is never offered an
   update, and changes to release versions by running the installer. `orla version` prints it. Over
   the API: `GET /v1/update`, `POST /v1/update`; never call the second without the owner asking.
+  GitHub's API takes 60 requests an hour from an address, all programs there together. When it
+  refuses (403 or 429), Orla finds the latest release through the redirect of its releases page,
+  which has no such limit; the sha256 is checked all the same. So "Could not check for updates:
+  GitHub got too many requests…" means both ways failed.
 - To install on a new Linux machine: `curl -fsSL
   https://raw.githubusercontent.com/byjuliocesa/orla/main/install.sh | sh` puts the latest release in
   `~/.local/bin` and creates and starts `orla.service`, on `127.0.0.1:4410` only. Over an Orla
