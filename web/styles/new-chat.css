@@ -89,6 +89,7 @@
 
 /* The box. Water sits behind the text and only shows when the most is asked for. */
 .nc-box {
+  container: prompt / inline-size;
   position: relative;
   isolation: isolate;
   padding: 14px 10px 10px 16px;

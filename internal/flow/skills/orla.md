@@ -124,6 +124,11 @@ You may be running inside an Orla session right now: `ORLA_RUN` in your environm
   its size), then the tokens the session used: in all, in the last message, read again from cache,
   read new and written. The window is Claude Code's own: `CLAUDE_CODE_AUTO_COMPACT_WINDOW` in the
   `env` of `~/.claude/settings.json` makes it compact earlier.
+- Beside the send button, two rings show how much of the plan is used: the 5-hour window (`5h`)
+  and the weekly one (`7d`), each with its percentage, yellow from 75% and red from 90%. Hovering
+  shows both with their reset time, and a click opens a panel with every window reported. A window
+  that was not reported is left out. In a narrow prompt box (a phone, or a wide side panel) only
+  the percentages show, one over the other. The numbers are as of the last run (`GET /v1/limits`).
 - Pictures show in the timeline as thumbnails under the step that made them: one a tool returns
   (a screenshot read with Read), and one a run writes to disk, found in the session's folder
   (three levels down) and in the temporary folder (two), skipping hidden and dependency
