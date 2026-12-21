@@ -85,7 +85,7 @@ export function AccountsSection() {
           Add
         </button>
       </div>
-      <p className="st-lead">Claude Code logins, kept on this machine only. Sessions run on the one in use, unless they pick their own.</p>
+      <p className="st-lead">Logins kept on this machine.</p>
       {failed && (
         <p className="st-update-error" role="alert">
           Orla could not read the accounts.
@@ -137,7 +137,6 @@ export function AccountsSection() {
           type="button"
           role="switch"
           aria-checked={list.auto_switch}
-          aria-describedby="ac-auto-hint"
           aria-label="Switch at the limit"
           className="se-toggle ac-auto"
           disabled={busy !== null}
@@ -145,9 +144,6 @@ export function AccountsSection() {
         >
           <span className="ac-who">
             <span className="ac-name">Switch at the limit</span>
-            <span className="ac-mail" id="ac-auto-hint">
-              When the account in use hits its limit, the message goes on in the one with the most room. Sessions with an account of their own stay on it.
-            </span>
           </span>
           <span className="se-switch" aria-hidden="true" />
         </button>
