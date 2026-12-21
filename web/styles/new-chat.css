@@ -291,8 +291,8 @@
   transform-origin: bottom left;
   animation-name: nc-sub-in;
 }
-.nc-sub[data-sub='more'] {
-  width: 200px;
+.nc-sub[data-sub='pin'] {
+  width: 230px;
 }
 .nc-modes {
   width: 300px;
@@ -1216,4 +1216,46 @@
   outline: 2px solid var(--accent);
   outline-offset: -2px;
   background: var(--hover);
+}
+
+/* The model list: a pinned version, and what stands in the way of a fresh one. */
+.nc-pill-pin {
+  display: inline-flex;
+  color: var(--accent);
+}
+.nc-pill-pin svg {
+  width: 13px;
+  height: 13px;
+}
+.nc-models-note {
+  max-width: 230px;
+}
+.nc-models-note svg {
+  width: 12px;
+  height: 12px;
+  vertical-align: -1px;
+}
+.nc-models-note code {
+  color: var(--text);
+  white-space: nowrap;
+}
+.nc-retry[data-busy] .i-sync {
+  animation: spin 900ms linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .nc-retry[data-busy] .i-sync {
+    animation: none;
+  }
+}
+.nc-menu {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+@media (max-width: 860px) {
+  /* The version is what the name is for: the mode beside it gives way first. */
+  .nc-anchor:has(> .nc-model) {
+    flex: none;
+    max-width: 50%;
+  }
 }

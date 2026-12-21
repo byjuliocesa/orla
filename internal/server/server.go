@@ -42,6 +42,8 @@ type Deps struct {
 	Library func(ctx context.Context, cwd string) ([]cli.ContextPart, error)
 	// Automations runs the owner's automations; nil leaves them off.
 	Automations *automation.Manager
+	// Models answers the models a session can run; now asks the agent again. Nil serves no route.
+	Models func(ctx context.Context, now bool) cli.Models
 	// Agents are the coding agents Orla can run, for the first visit to check.
 	Agents []Agent
 	// Shelf keeps the owner's library in a git repository; nil leaves the library unsynced.
@@ -162,6 +164,11 @@ func New(d Deps) http.Handler {
 	api.HandleFunc("POST /v1/whatsapp/earlier", s.earlierWhatsApp)
 	api.HandleFunc("PUT /v1/prefs/{key}", s.putPref)
 	api.HandleFunc("GET /v1/files", s.files)
+	if d.Models != nil {
+		api.HandleFunc("GET /v1/models", func(w http.ResponseWriter, r *http.Request) {
+			writeJSON(w, http.StatusOK, d.Models(r.Context(), r.URL.Query().Get("check") == "now"))
+		})
+	}
 	if d.Updater != nil {
 		api.HandleFunc("GET /v1/update", s.getUpdate)
 		api.HandleFunc("POST /v1/update", s.applyUpdate)

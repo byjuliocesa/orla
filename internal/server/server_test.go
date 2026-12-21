@@ -60,6 +60,9 @@ func newServerWith(t *testing.T, claude cli.Claude) (*httptest.Server, *session.
 		Log: log, Token: testToken, Terminals: terminals, Store: st, Bus: bus, Sessions: sessions,
 		Worktrees: filepath.Join(t.TempDir(), "worktrees"), Uploads: filepath.Join(t.TempDir(), "uploads"),
 		Automations: automations,
+		Models: func(_ context.Context, now bool) cli.Models {
+			return cli.Models{Families: []cli.Model{{ID: "opus", Name: "Opus 9.1", Resolved: "claude-opus-9-1"}}, Reserve: !now}
+		},
 	}))
 	t.Cleanup(func() {
 		automations.Close()
@@ -469,5 +472,20 @@ func TestSessionsAreRenamedPinnedArchivedAndRemoved(t *testing.T) {
 	}
 	if res := request(t, srv, "GET", "/v1/sessions/"+x.ID, testToken, nil); res.StatusCode != http.StatusNotFound {
 		t.Fatalf("get after delete = %d", res.StatusCode)
+	}
+}
+
+func TestModelsAreListed(t *testing.T) {
+	srv := newServer(t)
+	for path, reserve := range map[string]bool{"/v1/models": true, "/v1/models?check=now": false} {
+		var got cli.Models
+		res := request(t, srv, "GET", path, testToken, nil)
+		json.NewDecoder(res.Body).Decode(&got)
+		if res.StatusCode != http.StatusOK || got.Reserve != reserve || len(got.Families) != 1 || got.Families[0].Resolved != "claude-opus-9-1" {
+			t.Errorf("%s = %d %+v", path, res.StatusCode, got)
+		}
+	}
+	if res := request(t, srv, "GET", "/v1/models", "", nil); res.StatusCode != http.StatusUnauthorized {
+		t.Errorf("without a token = %d", res.StatusCode)
 	}
 }

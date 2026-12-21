@@ -2,10 +2,11 @@ import '@/styles/new-chat.css';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { api, ApiError } from '@/lib/api';
 import { escReset, escToStop, useEscArmed } from '@/lib/escstop';
+import { familyOf, familyTitle, isVersion, modelLabel, useModels, versionOf, type Models } from '@/lib/models';
 import { expandPastes, inPrompt, nextId, shouldCollapse, tokenOf, type Paste } from '@/lib/pastes';
 import { AttachmentTray, useAttachments } from './Attachments';
 import { PasteTray } from './Pastes';
-import { Check, ChevronRight, FileIcon, FolderIcon, Paperclip, Plus, Send, Stop } from './Icons';
+import { Check, ChevronRight, FileIcon, FolderIcon, Paperclip, Pin, Plus, Send, Spinner, Stop, SyncIcon } from './Icons';
 import { Tooltip } from './Tooltip';
 import { Sea, type SeaState } from './Sea';
 import { toast } from './Toast';
@@ -14,24 +15,6 @@ import { UsageRing } from './Usage';
 // The prompt box, for a new session and for the next prompt of one: the text, attached files,
 // and Claude Code's own choices (model, effort, ultracode, permission mode), which persist.
 
-type Model = { id: string; name: string };
-// What Claude Code offers first, in its order; the digit picks one while the menu is open.
-const MODELS: Model[] = [
-  { id: 'opus', name: 'Opus 5.5' },
-  { id: 'fable', name: 'Fable 5.1' },
-  { id: 'sonnet', name: 'Sonnet 5.5' },
-  { id: 'haiku', name: 'Haiku 5.5' },
-];
-const MORE_MODELS: Model[] = [
-  { id: 'claude-haiku-4-5', name: 'Haiku 4.5' },
-  { id: 'claude-sonnet-5', name: 'Sonnet 5' },
-  { id: 'claude-opus-5', name: 'Opus 5' },
-  { id: 'claude-fable-5', name: 'Fable 5' },
-  { id: 'claude-opus-4-8', name: 'Opus 4.8' },
-  { id: 'claude-opus-4-7', name: 'Opus 4.7' },
-  { id: 'claude-opus-4-6', name: 'Opus 4.6' },
-  { id: 'claude-sonnet-4-6', name: 'Sonnet 4.6' },
-];
 const EFFORTS: { id: string; name: string; note?: ReactNode }[] = [
   { id: 'low', name: 'Low' },
   { id: 'medium', name: 'Medium', note: <span className="nc-badge">Recommended</span> },
@@ -56,7 +39,6 @@ const MODES = [
   { id: 'bypassPermissions', name: 'Bypass permissions', hint: 'Nothing asks. Use it on a machine you can lose' },
 ];
 
-const modelName = (id: string) => [...MODELS, ...MORE_MODELS].find((m) => m.id === id)?.name ?? id;
 const effortName = (id: string) => EFFORTS.find((e) => e.id === id)?.name ?? id;
 const modeName = (id: string) => MODES.find((m) => m.id === id)?.name ?? id;
 
@@ -72,7 +54,9 @@ const DEFAULTS: Prefs = { model: 'opus', effort: 'medium', mode: 'default', ultr
 function usePrefs(): [Prefs, (p: Partial<Prefs>) => void] {
   const [prefs, setPrefs] = useState<Prefs>(() => {
     try {
-      return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(PREFS) ?? '{}') };
+      const kept: Prefs = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(PREFS) ?? '{}') };
+      // A version is pinned in one session only, so what new ones start with is its family.
+      return isVersion(kept.model) ? { ...kept, model: familyOf(kept.model) ?? DEFAULTS.model } : kept;
     } catch {
       return DEFAULTS;
     }
@@ -90,16 +74,32 @@ function usePrefs(): [Prefs, (p: Partial<Prefs>) => void] {
 }
 
 // ---------------------------------------------------------------------------------------------
-// The menu: models, then effort and older models as submenus, the way Claude Code lays them out.
+// The menu: the families, then effort and the versions that can be pinned as submenus.
 
-type Sub = 'effort' | 'more' | null;
+type Sub = 'effort' | 'pin' | null;
 
-function ModelMenu({ prefs, set, onClose }: { prefs: Prefs; set: (p: Partial<Prefs>) => void; onClose: () => void }) {
+function ModelMenu({ prefs, set, models, onClose }: { prefs: Prefs; set: (p: Partial<Prefs>) => void; models: Models; onClose: () => void }) {
+  const { list, failed, asking, load } = models;
+  const families = list?.families ?? [];
+  const versions = list?.versions ?? [];
+  // An update of Claude Code shows on the next opening.
+  useEffect(() => load(), [load]);
   const [sub, setSub] = useState<Sub>(null);
   const root = useRef<HTMLDivElement>(null);
   const subRef = useRef<HTMLDivElement>(null);
 
-  const items = (el: HTMLElement | null) => Array.from(el?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? []);
+  // The menus grow upward from the box: one longer than the room above it scrolls inside.
+  useLayoutEffect(() => {
+    const fit = () => {
+      for (const el of [root.current, subRef.current]) if (el?.offsetParent) el.style.maxHeight = `${el.offsetParent.getBoundingClientRect().bottom - 12}px`;
+    };
+    fit();
+    addEventListener('resize', fit);
+    return () => removeEventListener('resize', fit);
+  }, [sub, list]);
+
+  // Only what shows: the way back is there just on narrow screens, and a hidden item takes no focus.
+  const items = (el: HTMLElement | null) => Array.from(el?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? []).filter((x) => x.offsetParent);
   // Takes a getter: the submenu is not rendered yet when it is asked to open.
   const focusIn = (el: () => HTMLElement | null, i = 0) => setTimeout(() => items(el())[i]?.focus(), 0);
 
@@ -142,13 +142,13 @@ function ModelMenu({ prefs, set, onClose }: { prefs: Prefs; set: (p: Partial<Pre
       e.preventDefault();
       e.stopPropagation();
       onClose();
-    } else if (/^[1-4]$/.test(e.key) && !inSub) {
+    } else if (/^[1-9]$/.test(e.key) && !inSub && families[Number(e.key) - 1]) {
       e.preventDefault();
-      pick(MODELS[Number(e.key) - 1]!.id);
+      pick(families[Number(e.key) - 1]!.id);
     }
   };
 
-  const opener = (s: Exclude<Sub, null>, label: string, value?: string) => (
+  const opener = (s: Exclude<Sub, null>, label: string, value?: string, icon?: ReactNode) => (
     <button
       type="button"
       role="menuitem"
@@ -158,6 +158,8 @@ function ModelMenu({ prefs, set, onClose }: { prefs: Prefs; set: (p: Partial<Pre
       className="nc-item"
       data-open={sub === s || undefined}
       onPointerEnter={(e) => {
+        // A finger opens it on the click: opened under it, the tap would pick what came up there.
+        if (e.pointerType !== 'mouse') return;
         e.currentTarget.focus();
         setSub(s);
       }}
@@ -166,6 +168,7 @@ function ModelMenu({ prefs, set, onClose }: { prefs: Prefs; set: (p: Partial<Pre
         focusIn(() => subRef.current);
       }}
     >
+      {icon}
       <span className="nc-item-name">{label}</span>
       {value && <span className="nc-item-value">{value}</span>}
       <ChevronRight />
@@ -175,7 +178,8 @@ function ModelMenu({ prefs, set, onClose }: { prefs: Prefs; set: (p: Partial<Pre
   return (
     <div className="nc-menu-wrap" onKeyDown={onKey}>
       <div ref={root} className="nc-menu" role="menu" aria-label="Model">
-        {MODELS.map((m, i) => (
+        {families.length > 0 && <p className="nc-sub-note">Newest version of each</p>}
+        {families.map((m, i) => (
           <button
             key={m.id}
             type="button"
@@ -189,21 +193,44 @@ function ModelMenu({ prefs, set, onClose }: { prefs: Prefs; set: (p: Partial<Pre
             }}
             onClick={() => pick(m.id)}
           >
-            <span className="nc-item-name">{m.name}</span>
+            <span className="nc-item-name">
+              {familyTitle(m)} <span className="nc-item-value">{versionOf(m.resolved)}</span>
+            </span>
             {prefs.model === m.id ? <Check /> : <kbd className="nc-item-key">{i + 1}</kbd>}
           </button>
         ))}
+        {!list && (
+          <p className="nc-sub-note nc-models-note" role="status">
+            {failed ? 'Orla could not list the models.' : <><Spinner /> Asking Claude Code for the models</>}
+          </p>
+        )}
         <div className="nc-sep" role="separator" />
         {opener('effort', 'Effort', effortName(prefs.effort))}
-        <div className="nc-sep" role="separator" />
-        {opener('more', 'More models', MORE_MODELS.some((m) => m.id === prefs.model) ? modelName(prefs.model) : undefined)}
+        {versions.length > 0 && (
+          <>
+            <div className="nc-sep" role="separator" />
+            {opener('pin', 'Pin a version', isVersion(prefs.model) ? modelLabel(prefs.model, list) : undefined, <Pin />)}
+          </>
+        )}
+        {list?.reserve && <p className="nc-sub-note nc-models-note">Claude Code did not list its models. This list is Orla’s own and may be out of date.</p>}
+        {(list?.reserve || failed) && (
+          <button type="button" role="menuitem" className="nc-item nc-retry" data-busy={asking || undefined} aria-disabled={asking} onPointerEnter={() => setSub(null)} onClick={() => !asking && load(true)}>
+            <SyncIcon />
+            <span className="nc-item-name">Try again</span>
+          </button>
+        )}
+        {list?.newer && (
+          <p className="nc-sub-note nc-models-note">
+            Claude Code {list.newer} is out and {list.cli} is installed. New models may need it: run <code>claude update</code>.
+          </p>
+        )}
       </div>
 
       {sub && (
-        <div ref={subRef} className="nc-menu nc-sub" data-sub={sub} role="menu" aria-label={sub === 'effort' ? 'Effort' : 'More models'}>
+        <div ref={subRef} className="nc-menu nc-sub" data-sub={sub} role="menu" aria-label={sub === 'effort' ? 'Effort' : 'Pin a version'}>
           <button type="button" role="menuitem" className="nc-item nc-back" onClick={() => setSub(null)}>
             <ChevronRight />
-            <span className="nc-item-name">{sub === 'effort' ? 'Effort' : 'More models'}</span>
+            <span className="nc-item-name">{sub === 'effort' ? 'Effort' : 'Pin a version'}</span>
           </button>
           {sub === 'effort' ? (
             <>
@@ -240,21 +267,24 @@ function ModelMenu({ prefs, set, onClose }: { prefs: Prefs; set: (p: Partial<Pre
               </button>
             </>
           ) : (
-            MORE_MODELS.map((m, i) => (
-              <button
-                key={m.id}
-                type="button"
-                role="menuitemradio"
-                aria-checked={prefs.model === m.id}
-                className="nc-item"
-                style={{ animationDelay: `${i * 14}ms` }}
-                onPointerEnter={(e) => e.currentTarget.focus()}
-                onClick={() => pick(m.id)}
-              >
-                <span className="nc-item-name">{m.name}</span>
-                {prefs.model === m.id && <Check />}
-              </button>
-            ))
+            <>
+              <p className="nc-sub-note">This session stays on it when a newer one comes out.</p>
+              {versions.map((m, i) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={prefs.model === m.id}
+                  className="nc-item"
+                  style={{ animationDelay: `${i * 14}ms` }}
+                  onPointerEnter={(e) => e.currentTarget.focus({ preventScroll: true })}
+                  onClick={() => pick(m.id)}
+                >
+                  <span className="nc-item-name">{m.name}</span>
+                  {prefs.model === m.id && <Check />}
+                </button>
+              ))}
+            </>
           )}
         </div>
       )}
@@ -428,14 +458,36 @@ export function PromptBox({
 }) {
   const [saved, save] = usePrefs();
   const [ownModel, setOwnModel] = useState(false);
-  const prefs: Prefs = ownModel
-    ? saved
-    : { ...saved, ...(sessionModel ? { model: sessionModel } : {}), ...(sessionEffort ? { effort: sessionEffort } : {}) };
+  // A version pinned here is this session's alone: it never becomes what new sessions start with.
+  // Once sent, the session's latest message carries it.
+  const [pin, setPin] = useState(() => {
+    try {
+      return localStorage.getItem(`${draftKey}.model`) ?? undefined;
+    } catch {
+      return undefined;
+    }
+  });
+  const keepPin = (id?: string) => {
+    setPin(id);
+    try {
+      if (id) localStorage.setItem(`${draftKey}.model`, id);
+      else localStorage.removeItem(`${draftKey}.model`);
+    } catch {}
+  };
+  const models = useModels();
+  const prefs: Prefs = {
+    ...saved,
+    ...(!ownModel && sessionModel ? { model: sessionModel } : {}),
+    ...(!ownModel && sessionEffort ? { effort: sessionEffort } : {}),
+    ...(pin ? { model: pin } : {}),
+  };
   const set = (p: Partial<Prefs>) => {
+    if (!p.model && !p.effort && p.ultracode === undefined) return save(p);
     // Picking keeps the session's model and effort as the base, so changing only one keeps the other.
-    if (!ownModel && (p.model || p.effort)) save({ model: prefs.model, effort: prefs.effort });
-    if (p.model || p.effort || p.ultracode !== undefined) setOwnModel(true);
-    save(p);
+    const { model, ...rest } = { model: prefs.model, effort: prefs.effort, ...p };
+    keepPin(isVersion(model) ? model : undefined);
+    setOwnModel(true);
+    save(isVersion(model) ? rest : { ...rest, model });
   };
   // Picked here, it wins; until then the session's own mode does, so a session an automation
   // ran in auto mode goes on in auto mode.
@@ -521,7 +573,7 @@ export function PromptBox({
   }, [pickFiles, closed]);
 
   // The most Claude Code can be asked for: the sea comes up in the box.
-  const power = prefs.ultracode || prefs.model === 'fable' || prefs.effort === 'max';
+  const power = prefs.ultracode || familyOf(prefs.model) === 'fable' || prefs.effort === 'max';
   useEffect(() => {
     if (!sending) setSea(power ? 'idle' : 'recede');
   }, [power, sending]);
@@ -712,6 +764,7 @@ export function PromptBox({
       try {
         localStorage.removeItem(draftKey);
         localStorage.removeItem(`${draftKey}.files`);
+        localStorage.removeItem(`${draftKey}.model`);
       } catch {}
       box.current?.focus();
       return;
@@ -734,6 +787,7 @@ export function PromptBox({
       try {
         localStorage.removeItem(draftKey);
         localStorage.removeItem(`${draftKey}.files`);
+        localStorage.removeItem(`${draftKey}.model`);
       } catch {}
       await tide;
       if (!alive.current) return;
@@ -963,14 +1017,19 @@ export function PromptBox({
                 onClick={() => setMenu(menu === 'model' ? null : 'model')}
                 disabled={sending}
               >
-                <span className="nc-pill-label">{modelName(prefs.model)}</span>
+                {isVersion(prefs.model) && (
+                  <span className="nc-pill-pin" role="img" aria-label="Pinned">
+                    <Pin />
+                  </span>
+                )}
+                <span className="nc-pill-label">{modelLabel(prefs.model, models.list)}</span>
                 <span className="nc-pill-dim">{effortName(prefs.effort)}</span>
                 {prefs.ultracode && <span className="nc-pill-ultra">Ultracode</span>}
                 <span className="nc-pill-chev" aria-hidden="true">
                   <ChevronRight />
                 </span>
               </button>
-              {menu === 'model' && <ModelMenu prefs={prefs} set={set} onClose={closeMenu} />}
+              {menu === 'model' && <ModelMenu prefs={prefs} set={set} models={models} onClose={closeMenu} />}
             </div>
             <div className="nc-anchor">
               <button

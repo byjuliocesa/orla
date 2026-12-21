@@ -163,6 +163,7 @@ A request with the cookie that changes something must come from Orla's own pages
 | `GET /v1/sessions/{id}/merge` | What merging the worktree's branch into its base would do: commits ahead and behind, conflicts. |
 | `POST /v1/sessions/{id}/merge` | Merge it, in the work tree that has the base checked out. 409 with git's words when it cannot. |
 | `DELETE /v1/sessions/{id}/worktree` | Remove the session's worktree; uncommitted work goes to a stash, an unmerged branch stays. |
+| `GET /v1/models` | The models the account can use, as Claude Code lists them: `families`, each with the version it runs (`resolved`), and `versions`. `reserve` when Claude Code never answered, `newer` when a newer Claude Code is out. `?check=now` asks again. |
 | `GET /v1/update` | The version running, the latest release and what a restart would cut. `?check=cached` asks GitHub at most every 30 minutes, `?check=now` always. |
 | `POST /v1/update` | Install the latest release and restart: `{"interrupt": ["run_...", "term_..."]}`, the activity it may cut. With anything else running it installs and leaves the restart for another call. 409 in a build from source. |
 | `GET /v1/whatsapp` | The sessions picked for WhatsApp, and whether comms-hub is up (`connected`, `hub`, `note`). |

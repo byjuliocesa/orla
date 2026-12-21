@@ -157,6 +157,7 @@ func serve(args []string) error {
 			return r.ID, err
 		},
 	}
+	models := &cli.ModelList{Ask: claude.Models, Exe: claude.Exe, Latest: cli.LatestRelease}
 	srv := &http.Server{
 		Addr:        *addr,
 		BaseContext: func(net.Listener) context.Context { return requests },
@@ -169,6 +170,7 @@ func serve(args []string) error {
 			WhatsApp:    whatsapp,
 			Updater:     update.New(server.Interruptible(db, terminals)),
 			Shelf:       shelf,
+			Models:      models.Get,
 			Agents: []server.Agent{{
 				ID: "claude", Name: "Claude Code", Status: claude.Status,
 				Install: []string{"sh", "-c", cli.InstallCommand},
@@ -187,6 +189,8 @@ func serve(args []string) error {
 		server.ResumeAutomations(context.Background(), db, automations, log)
 		sessions.ResumeInterrupted(context.Background())
 	}()
+	// Asked now, so the first prompt box finds the list ready.
+	go models.Get(ctx, false)
 	go func() {
 		log.Info("listening", "addr", *addr, "data", *dataDir, "token_file", tokenPath(*dataDir))
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {

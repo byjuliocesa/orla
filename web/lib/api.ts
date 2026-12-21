@@ -1,3 +1,4 @@
+import type { ModelList } from './models';
 import type { WhatsAppStatus } from '@/components/WhatsAppView';
 import type { UpdateStatus } from './update';
 import type { AgentInfo, EnvLink, EnvList, McpInput, McpList, Automation, AutomationLine, ChangedFile, LibraryStatus, SavedSession, Changes, Flow, FlowStep, MergeState, OrlaEvent, PendingApproval, Repo, SecretList, Session, TerminalInfo, Worktree } from './types';
@@ -119,6 +120,8 @@ export const api = {
   login: (token: string) => call<void>('POST', '/auth/login', { token }),
   logout: () => call<void>('POST', '/auth/logout'),
 
+  /** The models the account can use; now has Orla ask Claude Code again. */
+  models: (now?: boolean) => call<ModelList>('GET', `/v1/models${now ? '?check=now' : ''}`),
   limits: () => call<PlanLimits>('GET', '/v1/limits'),
   context: (session: string) => call<{ context: ContextUsage | null }>('GET', `/v1/sessions/${session}/context`).then((r) => r.context),
   files: (cwd: string, q: string) => call<{ files: { path: string; dir?: boolean }[] }>('GET', `/v1/files?cwd=${encodeURIComponent(cwd)}&q=${encodeURIComponent(q)}`).then((r) => r.files),

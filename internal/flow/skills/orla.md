@@ -29,6 +29,15 @@ You may be running inside an Orla session right now: `ORLA_RUN` in your environm
   in the session's events (the timeline, an approval, the answer) Orla writes its name in
   brackets instead; a value changed in form, such as base64, or shorter than 4 characters is not
   caught, and Claude Code's own transcript keeps what a command printed. Terminals do not get them.
+- The model list under the prompt is what the installed Claude Code says the account can use, so a
+  new model shows there by itself. Opus, Sonnet, Fable and Haiku follow the newest version, and
+  each shows the one it runs now. *Pin a version* keeps this session on one version (a pin shows
+  beside its name) and changes nothing in other or new sessions; picking a family again unpins.
+  Orla asks again every hour, and at once when Claude Code was updated. Asking sends no prompt.
+  When Claude Code never answered (not installed, signed out), a short list Orla carries stands
+  in, the menu says so and has *Try again*; a later failure keeps the last list. A new model may
+  need a newer Claude Code: the menu says when one is out, and `claude update` in a terminal
+  installs it; Orla does not. Over the API: `GET /v1/models`, `?check=now` to ask again.
 - Esc stops a running session only when pressed twice within 3 seconds; the first press shows
   "Esc again to stop" over the prompt. The Stop button stops at once.
 - In the timeline, a command's output shows its last lines; *Show all N lines* opens the rest in
