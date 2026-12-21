@@ -375,3 +375,17 @@ export const LinkIcon = () => (
     <path d="M6.8 9.2a2.6 2.6 0 0 0 3.7 0l2-2a2.6 2.6 0 0 0-3.7-3.7l-.6.6M9.2 6.8a2.6 2.6 0 0 0-3.7 0l-2 2a2.6 2.6 0 0 0 3.7 3.7l.6-.6" />
   </Icon>
 );
+
+/** Two arrows that trade places: one account for another. */
+export const SwapIcon = () => (
+  <Icon className="icon">
+    <path className="i-swap-a" d="M3 5.5h9.5M10 3l2.5 2.5L10 8" />
+    <path className="i-swap-b" d="M13 10.5H3.5M6 8l-2.5 2.5L6 13" />
+  </Icon>
+);
+export const UserIcon = () => (
+  <Icon>
+    <circle cx="8" cy="5.4" r="2.6" />
+    <path d="M3 13.2a5 5 0 0 1 10 0" />
+  </Icon>
+);

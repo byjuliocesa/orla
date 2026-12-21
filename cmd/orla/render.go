@@ -126,6 +126,12 @@ func (r *renderer) render(e events.Event) {
 		}
 	case events.Error:
 		fmt.Println(indent + r.paint("31", "! "+str("message")))
+	case events.AccountSwitched:
+		if to := str("to"); to != "" {
+			fmt.Println(indent + r.paint("33", "⇄ "+str("from")+" hit its limit; going on with "+to))
+		} else {
+			fmt.Println(indent + r.paint("33", "⇄ "+str("from")+" hit its limit; no other account has room"))
+		}
 	case events.RunFinished:
 		status := str("status")
 		color := "32"

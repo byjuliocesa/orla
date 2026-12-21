@@ -428,6 +428,8 @@ export function PromptBox({
   onStop,
   queued = 0,
   cwd = '',
+  account = '',
+  onAccount,
 }: {
   /** Where the draft and its files are kept, so a reload loses nothing. */
   draftKey: string;
@@ -455,6 +457,9 @@ export function PromptBox({
   queued?: number;
   /** The folder an @ searches: the session's. Empty is the home directory. */
   cwd?: string;
+  /** The account the prompt runs on; empty follows the one in use. */
+  account?: string;
+  onAccount: (id: string) => Promise<void>;
 }) {
   const [saved, save] = usePrefs();
   const [ownModel, setOwnModel] = useState(false);
@@ -1049,7 +1054,7 @@ export function PromptBox({
               {menu === 'mode' && <ModeMenu mode={mode} set={setMode} onClose={closeMenu} />}
             </div>
             <span className="nc-grow" />
-            <UsageRing refreshKey={sentCount} />
+            <UsageRing refreshKey={`${sentCount} ${busy}`} account={account} onPick={onAccount} />
             {busy && onStop && !prompt.trim() ? (
               <Tooltip label="Stop · Esc twice" side="top">
                 <button type="button" className="nc-send nc-stop" onClick={onStop} aria-label="Stop">

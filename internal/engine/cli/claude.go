@@ -15,6 +15,9 @@ const maxToolOutput = 8 << 10
 type Out struct {
 	Type string
 	Data any
+	// Refused marks what the CLI says when the account cannot answer (see Outcome.Refusal), which
+	// is not worth showing when the run goes on by other means.
+	Refused bool
 }
 
 // Outcome is what a finished run reports.
@@ -23,7 +26,15 @@ type Outcome struct {
 	NativeSession string
 	Status        string // done, failed or cancelled
 	Summary       string
+	// Refusal is why the account could not answer, when that ended the run: RefusedLimit or
+	// RefusedLogin.
+	Refusal string
 }
+
+const (
+	RefusedLimit = "limit" // the plan's window is used up
+	RefusedLogin = "login" // the login ended or was revoked
+)
 
 // claudeParser turns Claude Code's stream-json output (claude -p --output-format stream-json
 // --verbose) into events, one line at a time.
@@ -48,7 +59,9 @@ type claudeLine struct {
 	Model           string          `json:"model"`
 	ParentToolUseID *string         `json:"parent_tool_use_id"`
 	Message         json.RawMessage `json:"message"`
-	RateLimitInfo   *struct {
+	// Error is set on a message the CLI wrote itself in place of an answer.
+	Error         string `json:"error"`
+	RateLimitInfo *struct {
 		Windows map[string]struct {
 			Utilization float64 `json:"utilization"`
 			ResetsAt    int64   `json:"resetsAt"`
@@ -58,6 +71,8 @@ type claudeLine struct {
 	// result lines
 	IsError           bool            `json:"is_error"`
 	Result            string          `json:"result"`
+	APIError          string          `json:"api_error"`
+	APIErrorStatus    int             `json:"api_error_status"`
 	NumTurns          int             `json:"num_turns"`
 	DurationMS        int64           `json:"duration_ms"`
 	TotalCostUSD      float64         `json:"total_cost_usd"`
@@ -158,10 +173,11 @@ func (p *claudeParser) assistant(l claudeLine) []Out {
 		switch b.Type {
 		case "text":
 			if strings.TrimSpace(b.Text) != "" {
-				out = append(out, Out{events.MessageAssistant, with(base, "text", b.Text, "final", true)})
+				refused := l.Error == "rate_limit" || l.Error == "authentication_failed"
+				out = append(out, Out{Type: events.MessageAssistant, Data: with(base, "text", b.Text, "final", true), Refused: refused})
 			}
 		case "tool_use":
-			out = append(out, Out{events.ToolCall, with(base, "call_id", b.ID, "name", b.Name, "input", b.Input)})
+			out = append(out, Out{Type: events.ToolCall, Data: with(base, "call_id", b.ID, "name", b.Name, "input", b.Input)})
 		}
 	}
 
@@ -169,7 +185,7 @@ func (p *claudeParser) assistant(l claudeLine) []Out {
 		if m.ID != "" {
 			p.counted[m.ID] = true
 		}
-		out = append(out, Out{events.Usage, with(base,
+		out = append(out, Out{Type: events.Usage, Data: with(base,
 			"scope", "step",
 			"model", m.Model,
 			"input_tokens", m.Usage.InputTokens,
@@ -207,7 +223,7 @@ func (p *claudeParser) user(l claudeLine) []Out {
 			// Base64 here; the session keeps each as a file and leaves only its id in the event.
 			data["images"] = imgs
 		}
-		out = append(out, Out{events.ToolResult, data})
+		out = append(out, Out{Type: events.ToolResult, Data: data})
 	}
 	return out
 }
@@ -269,7 +285,7 @@ func (p *claudeParser) limits(l claudeLine) []Out {
 	for name, w := range l.RateLimitInfo.Windows {
 		windows[name] = map[string]any{"used": w.Utilization, "resets_at": w.ResetsAt}
 	}
-	return []Out{{events.Usage, map[string]any{"scope": "account", "limits": windows}}}
+	return []Out{{Type: events.Usage, Data: map[string]any{"scope": "account", "limits": windows}}}
 }
 
 func (p *claudeParser) result(l claudeLine) []Out {
@@ -277,6 +293,13 @@ func (p *claudeParser) result(l claudeLine) []Out {
 	p.outcome.Status = "done"
 	if l.IsError || l.Subtype != "success" {
 		p.outcome.Status = "failed"
+	}
+	switch {
+	case !l.IsError:
+	case l.APIError == "usage_limit_reached":
+		p.outcome.Refusal = RefusedLimit
+	case l.APIErrorStatus == 401:
+		p.outcome.Refusal = RefusedLogin
 	}
 
 	// What the run would have cost at API list prices. On a subscription nothing is charged per
@@ -301,7 +324,7 @@ func (p *claudeParser) result(l claudeLine) []Out {
 		data["cache_read_tokens"] = l.Usage.CacheReadInputTokens
 		data["cache_write_tokens"] = l.Usage.CacheCreationInputTokens
 	}
-	out := []Out{{events.Usage, data}}
+	out := []Out{{Type: events.Usage, Data: data}}
 
 	var denials []json.RawMessage
 	if json.Unmarshal(l.PermissionDenials, &denials) == nil && len(denials) > 0 {
@@ -316,7 +339,7 @@ func (p *claudeParser) result(l claudeLine) []Out {
 			refused = append(refused, d)
 		}
 		if len(refused) > 0 {
-			out = append(out, Out{events.Error, map[string]any{
+			out = append(out, Out{Type: events.Error, Data: map[string]any{
 				"message":   "tools were refused for lack of permission",
 				"denials":   refused,
 				"retryable": true,

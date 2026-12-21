@@ -19,6 +19,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/byjuliocesa/orla/internal/account"
 	"github.com/byjuliocesa/orla/internal/engine/cli"
 	"github.com/byjuliocesa/orla/internal/events"
 	"github.com/byjuliocesa/orla/internal/session"
@@ -47,6 +48,12 @@ func newServer(t *testing.T) *httptest.Server {
 
 func newServerWith(t *testing.T, claude cli.Claude) (*httptest.Server, *session.Service) {
 	t.Helper()
+	return newServerOn(t, claude, nil)
+}
+
+// newServerOn is a server whose runs sign in to accounts; nil leaves accounts out.
+func newServerOn(t *testing.T, claude cli.Claude, accounts *account.Manager) (*httptest.Server, *session.Service) {
+	t.Helper()
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "orla.db"))
 	if err != nil {
@@ -54,15 +61,16 @@ func newServerWith(t *testing.T, claude cli.Claude) (*httptest.Server, *session.
 	}
 	bus := events.NewBus(st)
 	sessions := session.NewService(log, st, bus, map[string]session.Runner{"claude": claude})
+	sessions.AccountsFrom(accounts)
 	terminals := terminal.NewManager()
 	automations := &automation.Manager{Bus: bus, Token: testToken}
 	srv := httptest.NewServer(New(Deps{
 		Log: log, Token: testToken, Terminals: terminals, Store: st, Bus: bus, Sessions: sessions,
 		Worktrees: filepath.Join(t.TempDir(), "worktrees"), Uploads: filepath.Join(t.TempDir(), "uploads"),
-		Automations: automations,
 		Models: func(_ context.Context, now bool) cli.Models {
 			return cli.Models{Families: []cli.Model{{ID: "opus", Name: "Opus 9.1", Resolved: "claude-opus-9-1"}}, Reserve: !now}
 		},
+		Automations: automations, Accounts: accounts,
 	}))
 	t.Cleanup(func() {
 		automations.Close()

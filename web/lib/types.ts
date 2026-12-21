@@ -58,6 +58,8 @@ export interface Session {
   flows?: string[];
   /** Secrets this session receives, by name. */
   secrets?: string[];
+  /** The account it runs on; absent follows the one in use. */
+  account?: string;
 }
 
 export interface Worktree {
@@ -327,4 +329,25 @@ export interface AgentInfo {
   version?: string;
   loggedIn: boolean;
   account?: string;
+}
+
+/** A Claude Code login on this machine. */
+export interface Account {
+  id: string;
+  name: string;
+  email?: string;
+  plan?: string;
+  /** The login Claude Code already had here: Orla cannot remove it. */
+  machine?: boolean;
+  /** The one every session without a pick of its own runs on. */
+  current: boolean;
+  signed_in: boolean;
+  limits: Record<string, { used: number; resets_at?: number }> | null;
+  at?: string;
+}
+
+export interface AccountList {
+  accounts: Account[];
+  /** A run that hits its account's limit goes on in another. */
+  auto_switch: boolean;
 }

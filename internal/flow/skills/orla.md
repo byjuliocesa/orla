@@ -103,6 +103,24 @@ You may be running inside an Orla session right now: `ORLA_RUN` in your environm
   and the login, kept in this browser (`orla-theme` in localStorage). System follows the device's
   mode, White in light and Black in dark, and changes with it while Orla is open. The terminals
   stay dark in every theme.
+- Settings › Accounts lists the Claude Code logins of this machine: name, e-mail, and how much of
+  the 5-hour and weekly windows is used. *Add* opens Claude's sign-in page in a new tab and takes the
+  code it shows; the page signs in whichever account the browser has open. *Use* makes an account
+  the one in use, from each session's next message. A session can pick its own in the panel the usage
+  rings open, beside the send button (shown with two accounts or more). The first account is the login
+  Claude Code already had here: Orla never changes it and cannot remove it.
+  Only the login changes: skills, memory, MCP servers, settings and transcripts stay the same in every
+  account. MCP logins stay as they are; claude.ai connectors are those of the account. Terminals,
+  automations that call `claude` themselves and the list of models use the machine's own login.
+  A run gets its account's access token in its environment, which Orla renews. The logins live in
+  `~/.local/share/orla/accounts` (folders 0700, files 0600), on this machine only: never in the
+  library, the logs or the timeline. Never read or print those files.
+  *Switch at the limit*, off until the owner turns it on: when the account in use hits its limit
+  midway, the same message goes on, in the same conversation, in the account with the most room
+  (every window under 90%), which becomes the one in use; the timeline says so. When none has
+  room, the timeline says that and the run ends. A session that picked its account stays on it.
+  Over the API: `GET /v1/accounts`, `POST /v1/accounts/{id}/use`, `PATCH /v1/sessions/{id}` with
+  `account`; never switch or remove one without the owner asking.
 - Settings also shows the version installed. Orla asks GitHub hourly for a newer release; when there
   is one, Settings in the sidebar gets a yellow dot and the page an *Update* button. It downloads the
   release (linux-amd64), checks its sha256, swaps the executable atomically (the one before stays
@@ -137,7 +155,8 @@ You may be running inside an Orla session right now: `ORLA_RUN` in your environm
   and the weekly one (`7d`), each with its percentage, yellow from 75% and red from 90%. Hovering
   shows both with their reset time, and a click opens a panel with every window reported. A window
   that was not reported is left out. In a narrow prompt box (a phone, or a wide side panel) only
-  the percentages show, one over the other. The numbers are as of the last run (`GET /v1/limits`).
+  the percentages show, one over the other. The numbers are those of the
+  session's account, as last reported (`GET /v1/limits`).
 - Pictures show in the timeline as thumbnails under the step that made them: one a tool returns
   (a screenshot read with Read), and one a run writes to disk, found in the session's folder
   (three levels down) and in the temporary folder (two), skipping hidden and dependency
@@ -147,7 +166,8 @@ You may be running inside an Orla session right now: `ORLA_RUN` in your environm
 ## The agent
 
 On first visit, Orla checks that Claude Code is installed and signed in, and can install it and
-sign it in from the browser. Orla never sees the account's credentials.
+sign it in from the browser. Orla never reads that login's credentials; the accounts added in
+Settings are signed in the same way, each in a private folder of its own.
 
 ## The library
 

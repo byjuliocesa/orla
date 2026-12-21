@@ -8,7 +8,7 @@ import { AttachmentPreview, guessType, kindOf, type Attachment } from './Attachm
 import { between, changeCounts, clock, duration, outcomeText, toolSummary } from '@/lib/format';
 import type { Approval, Limits, RunView, Step, ToolStep } from '@/lib/timeline';
 import { AskActions, timeLeft } from './Ask';
-import { Ban, Check, ChevronRight, Copy, Cross, FileIcon, Fork, Pin, Spinner, VideoIcon, Waiting } from './Icons';
+import { Ban, Check, ChevronRight, Copy, Cross, FileIcon, Fork, Pin, Spinner, SwapIcon, VideoIcon, Waiting } from './Icons';
 import { Tide } from './Tide';
 import { Tooltip } from './Tooltip';
 
@@ -78,6 +78,13 @@ export function RunBlock({ run, ctx }: { run: RunView; limits?: Limits; ctx: Omi
         g.kind === 'message' ? (
           <div key={i} className="message md" data-new={g.step.seq > ctx.liveAfter}>
             <Rich text={g.step.text} />
+          </div>
+        ) : g.kind === 'account' ? (
+          <div key={i} className="account-note" role="status" data-new={g.step.seq > ctx.liveAfter} data-stuck={!g.step.to || undefined}>
+            <SwapIcon />
+            <span>
+              <b>{g.step.from}</b> hit its limit. {g.step.to ? <>Going on with <b>{g.step.to}</b>.</> : 'No other account has room.'}
+            </span>
           </div>
         ) : (
           <ToolGroup key={i} steps={g.steps} ctx={c} />
@@ -256,11 +263,12 @@ function Actions({
 }
 
 // What Claude Code says reads as prose on the page; what it does stays in panels of rows.
-type Group = { kind: 'message'; step: Extract<Step, { kind: 'message' }> } | { kind: 'rows'; steps: Step[] };
+type Group = { kind: 'message'; step: Extract<Step, { kind: 'message' }> } | { kind: 'account'; step: Extract<Step, { kind: 'account' }> } | { kind: 'rows'; steps: Step[] };
 function groups(steps: Step[]): Group[] {
   const out: Group[] = [];
   for (const s of steps) {
     if (s.kind === 'message') out.push({ kind: 'message', step: s });
+    else if (s.kind === 'account') out.push({ kind: 'account', step: s });
     else {
       const last = out[out.length - 1];
       if (last?.kind === 'rows') last.steps.push(s);
@@ -404,6 +412,8 @@ function Steps({ steps, ctx }: { steps: Step[]; ctx: Ctx }) {
                 <AskBlock name={s.approval.tool} approval={s.approval} ctx={ctx} solo />
               </div>
             );
+          case 'account':
+            return null; // drawn on its own, between groups
           case 'error':
             return (
               <div key={i} className="error-row" role="alert">

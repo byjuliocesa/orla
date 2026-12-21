@@ -27,7 +27,7 @@ func (c Claude) Title(ctx context.Context, prompt string) (string, error) {
 	// On stdin, so a prompt that starts with "-" is never read as a flag, and stays out of ps.
 	cmd.Stdin = strings.NewReader(prompt)
 	cmd.Dir = os.TempDir()
-	cmd.Env = headlessEnv()
+	cmd.Env = errandEnv(ctx)
 	out, err := cmd.Output()
 	if err != nil {
 		return "", err

@@ -68,7 +68,16 @@ export interface ErrorStep {
   at: string;
 }
 
-export type Step = ToolStep | MessageStep | ApprovalStep | ErrorStep;
+/** The account hit its limit: the run went on in another, or, without `to`, none had room. */
+export interface AccountStep {
+  kind: 'account';
+  seq: number;
+  from: string;
+  to?: string;
+  at: string;
+}
+
+export type Step = ToolStep | MessageStep | ApprovalStep | ErrorStep | AccountStep;
 
 export interface Tokens {
   input: number;
@@ -259,14 +268,17 @@ export function buildTimeline(events: readonly OrlaEvent[]): Timeline {
         } else if (scope === 'run') {
           const models = Array.isArray(d.models) ? d.models.filter((m) => typeof m === 'string' && m) : [];
           if (!r.model && models.length > 0) r.model = models.join(', ');
+          // A run that went on in another account reports once for each.
+          const u = r.usage;
+          const ms = num(d.duration_ms) + (u?.durationMs ?? 0);
           r.usage = {
-            input: num(d.input_tokens),
-            output: num(d.output_tokens),
-            cacheRead: num(d.cache_read_tokens),
-            cacheWrite: num(d.cache_write_tokens),
-            turns: num(d.turns),
-            durationMs: typeof d.duration_ms === 'number' && d.duration_ms > 0 ? d.duration_ms : undefined,
-            costUsd: typeof d.list_cost_usd === 'number' ? d.list_cost_usd : undefined,
+            input: num(d.input_tokens) + (u?.input ?? 0),
+            output: num(d.output_tokens) + (u?.output ?? 0),
+            cacheRead: num(d.cache_read_tokens) + (u?.cacheRead ?? 0),
+            cacheWrite: num(d.cache_write_tokens) + (u?.cacheWrite ?? 0),
+            turns: num(d.turns) + (u?.turns ?? 0),
+            durationMs: ms > 0 ? ms : undefined,
+            costUsd: typeof d.list_cost_usd === 'number' ? d.list_cost_usd + (u?.costUsd ?? 0) : u?.costUsd,
           };
         }
         break;
@@ -274,6 +286,11 @@ export function buildTimeline(events: readonly OrlaEvent[]): Timeline {
       case 'error': {
         const r = runOf(e);
         if (r) r.steps.push({ kind: 'error', seq: e.seq, message: str(d.message), at: e.time });
+        break;
+      }
+      case 'account.switched': {
+        const r = runOf(e);
+        if (r) r.steps.push({ kind: 'account', seq: e.seq, from: str(d.from), to: str(d.to) || undefined, at: e.time });
         break;
       }
       case 'status':

@@ -194,3 +194,28 @@ func TestToolResultCarriesItsImages(t *testing.T) {
 		t.Fatalf("output = %q", d["output"])
 	}
 }
+
+// The lines are what Claude Code 2.1 prints when the account cannot answer.
+func TestTheAccountRefusingIsNotAnAnswer(t *testing.T) {
+	for want, lines := range map[string][2]string{
+		RefusedLimit: {
+			`{"type":"assistant","message":{"model":"<synthetic>","content":[{"type":"text","text":"You've hit your 5-hour limit"}]},"error":"rate_limit"}`,
+			`{"type":"result","subtype":"success","is_error":true,"api_error_status":429,"api_error":"usage_limit_reached","result":"You've hit your 5-hour limit"}`,
+		},
+		RefusedLogin: {
+			`{"type":"assistant","message":{"model":"<synthetic>","content":[{"type":"text","text":"Failed to authenticate."}]},"error":"authentication_failed"}`,
+			`{"type":"result","subtype":"success","is_error":true,"api_error_status":401,"result":"Failed to authenticate."}`,
+		},
+		"": {
+			`{"type":"assistant","message":{"content":[{"type":"text","text":"done"}]}}`,
+			`{"type":"result","subtype":"success","is_error":true,"api_error_status":529,"result":"Overloaded"}`,
+		},
+	} {
+		p := newClaudeParser()
+		said := p.Line([]byte(lines[0]))
+		p.Line([]byte(lines[1]))
+		if len(said) != 1 || said[0].Refused != (want != "") || p.outcome.Refusal != want {
+			t.Errorf("%q: said %+v, refusal %q", want, said, p.outcome.Refusal)
+		}
+	}
+}

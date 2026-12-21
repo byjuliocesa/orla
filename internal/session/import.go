@@ -75,7 +75,7 @@ func midTurnText(content json.RawMessage) string {
 func promptText(content json.RawMessage) string {
 	var s string
 	if json.Unmarshal(content, &s) == nil {
-		if strings.Contains(s, systemNote) {
+		if strings.Contains(s, systemNote) || cli.IsGoOn(s) {
 			return ""
 		}
 		return strings.TrimSpace(harnessNotes.ReplaceAllString(s, ""))
@@ -94,7 +94,7 @@ func promptText(content json.RawMessage) string {
 		case "tool_result":
 			return ""
 		case "text":
-			if strings.Contains(b.Text, systemNote) {
+			if strings.Contains(b.Text, systemNote) || cli.IsGoOn(b.Text) {
 				return ""
 			}
 			if t := strings.TrimSpace(harnessNotes.ReplaceAllString(b.Text, "")); t != "" {

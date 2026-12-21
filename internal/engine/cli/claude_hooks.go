@@ -234,13 +234,13 @@ func isTranscriptPath(path string) bool {
 func HookOuts(h Hook) []Out {
 	switch h.Event {
 	case HookPreToolUse:
-		return []Out{{events.ToolCall, map[string]any{"call_id": h.ToolUseID, "name": h.ToolName, "input": h.ToolInput}}}
+		return []Out{{Type: events.ToolCall, Data: map[string]any{"call_id": h.ToolUseID, "name": h.ToolName, "input": h.ToolInput}}}
 	case HookPostToolUse:
 		out, cut := ToolOutput(h.ToolResponse)
-		return []Out{{events.ToolResult, map[string]any{"call_id": h.ToolUseID, "ok": true, "output": out, "truncated": cut}}}
+		return []Out{{Type: events.ToolResult, Data: map[string]any{"call_id": h.ToolUseID, "ok": true, "output": out, "truncated": cut}}}
 	case HookPostToolUseFailure:
 		out, cut := truncate(h.Error, maxToolOutput)
-		return []Out{{events.ToolResult, map[string]any{
+		return []Out{{Type: events.ToolResult, Data: map[string]any{
 			"call_id": h.ToolUseID, "ok": false, "output": out, "truncated": cut, "interrupted": h.Interrupted,
 		}}}
 	}

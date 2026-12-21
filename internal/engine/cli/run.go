@@ -78,8 +78,8 @@ const (
 	ApprovalTool   = "approve"
 )
 
-// Claude runs Claude Code headless. It uses whatever account the CLI is logged into; Orla
-// never sees those credentials.
+// Claude runs Claude Code headless. It uses the account the CLI is logged into, unless the run's
+// environment signs it in to another.
 type Claude struct {
 	// Path is the claude executable. Empty means "claude" on PATH.
 	Path string
@@ -246,6 +246,19 @@ func (l *limitedWriter) Write(p []byte) (int, error) {
 
 // TerminalEnv names the variables an Orla terminal sets for the hook command.
 var TerminalEnv = []string{"ORLA_TERMINAL", "ORLA_HOOK_URL", "ORLA_HOOK_TOKEN"}
+
+type loginKey struct{}
+
+// WithLogin has the CLI's short errands (a title, a conversation's context) under ctx use the
+// account env signs in to, as a run does through Spec.Env.
+func WithLogin(ctx context.Context, env []string) context.Context {
+	return context.WithValue(ctx, loginKey{}, env)
+}
+
+func errandEnv(ctx context.Context) []string {
+	env, _ := ctx.Value(loginKey{}).([]string)
+	return append(headlessEnv(), env...)
+}
 
 // headlessEnv is Orla's environment without the terminal variables, in case Orla itself runs
 // in an Orla terminal: a headless run reports through its output, and its hooks must not be

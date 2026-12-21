@@ -15,6 +15,7 @@ import (
 
 	"github.com/creack/pty"
 
+	"github.com/byjuliocesa/orla/internal/account"
 	"github.com/byjuliocesa/orla/internal/engine/cli"
 )
 
@@ -84,6 +85,8 @@ type signIn struct {
 	mu   sync.Mutex
 	out  bytes.Buffer
 	done chan struct{}
+	// account is set on the sign-in of one more account.
+	account *account.SignIn
 }
 
 func (l *signIn) text() string {
@@ -108,16 +111,27 @@ func (s *Server) startLogin(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	argv := a.Login()
+	_, page, status, err := s.beginSignIn(a.ID, a.Login(), nil)
+	if err != nil {
+		writeError(w, status, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"page": page})
+}
+
+// beginSignIn starts a login, kept under key in place of an earlier one, and waits for the page
+// it asks the owner to open. On an error, status is the HTTP one that fits it. A nil env is
+// Orla's own.
+func (s *Server) beginSignIn(key string, argv, env []string) (l *signIn, page string, status int, err error) {
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Dir, _ = os.UserHomeDir()
+	cmd.Env = env
 	// Wide, so the page's address is never wrapped onto two lines.
 	tty, err := pty.StartWithSize(cmd, &pty.Winsize{Cols: 4000, Rows: 40})
 	if err != nil {
-		writeError(w, http.StatusBadGateway, "Orla could not start the sign-in: "+err.Error())
-		return
+		return nil, "", http.StatusBadGateway, errors.New("Orla could not start the sign-in: " + err.Error())
 	}
-	l := &signIn{cmd: cmd, tty: tty, done: make(chan struct{})}
+	l = &signIn{cmd: cmd, tty: tty, done: make(chan struct{})}
 	go func() {
 		buf := make([]byte, 4096)
 		for {
@@ -135,29 +149,46 @@ func (s *Server) startLogin(w http.ResponseWriter, r *http.Request) {
 	}()
 
 	s.loginMu.Lock()
-	if old := s.logins[a.ID]; old != nil {
+	if old := s.logins[key]; old != nil {
 		old.stop()
 	}
-	s.logins[a.ID] = l
+	s.logins[key] = l
 	s.loginMu.Unlock()
 
 	deadline := time.After(20 * time.Second)
 	for {
 		if page := pageRe.FindString(l.text()); page != "" {
-			writeJSON(w, http.StatusOK, map[string]string{"page": page})
-			return
+			return l, page, 0, nil
 		}
 		select {
 		case <-l.done:
-			writeError(w, http.StatusBadGateway, "The sign-in ended early: "+lastLine([]byte(l.text()), nil))
-			return
+			s.dropLogin(key, l)
+			return nil, "", http.StatusBadGateway, errors.New("The sign-in ended early: " + lastLine([]byte(l.text()), nil))
 		case <-deadline:
-			l.stop()
-			writeError(w, http.StatusGatewayTimeout, "The sign-in gave no page to open.")
-			return
+			s.dropLogin(key, l)
+			return nil, "", http.StatusGatewayTimeout, errors.New("The sign-in gave no page to open.")
 		case <-time.After(100 * time.Millisecond):
 		}
 	}
+}
+
+// give types the code into the login and waits for it to end, for a minute at most. It returns
+// what the login said after it.
+func (l *signIn) give(ctx context.Context, code string) (string, error) {
+	before := len(l.text())
+	if _, err := l.tty.Write([]byte(strings.TrimSpace(code) + "\r")); err != nil {
+		return "", errors.New("The sign-in expired. Start it again.")
+	}
+	select {
+	case <-l.done:
+	case <-time.After(60 * time.Second):
+	case <-ctx.Done():
+	}
+	said := l.text()
+	if len(said) > before {
+		said = said[before:]
+	}
+	return said, nil
 }
 
 // finishLogin gives the login the code its page showed, and answers the agent as it is then.
@@ -180,23 +211,16 @@ func (s *Server) finishLogin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "The sign-in expired. Start it again.")
 		return
 	}
-	before := len(l.text())
-	if _, err := l.tty.Write([]byte(strings.TrimSpace(body.Code) + "\r")); err != nil {
-		writeError(w, http.StatusConflict, "The sign-in expired. Start it again.")
+	said, err := l.give(r.Context(), body.Code)
+	if err != nil {
+		writeError(w, http.StatusConflict, err.Error())
 		return
 	}
-	select {
-	case <-l.done:
-	case <-time.After(60 * time.Second):
-	case <-r.Context().Done():
+	if r.Context().Err() != nil {
 		return
 	}
 	st := a.Status(r.Context())
 	if !st.LoggedIn {
-		said := l.text()
-		if len(said) > before {
-			said = said[before:]
-		}
 		if l.isDone() {
 			s.dropLogin(a.ID, l)
 		}

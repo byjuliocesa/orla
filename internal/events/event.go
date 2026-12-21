@@ -25,6 +25,9 @@ const (
 	FilesChanged      = "files.changed"
 	Status            = "status"
 	Error             = "error"
+	// AccountSwitched says a run hit its account's limit and goes on in another (to), or that no
+	// other had room (no to). It carries names, never a credential.
+	AccountSwitched = "account.switched"
 	// SessionUpdated says what the owner sets on a session changed, such as its title, so
 	// clients reload their lists. It carries the new title.
 	SessionUpdated = "session.updated"

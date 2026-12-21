@@ -2,6 +2,7 @@ import '@/styles/settings.css';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { readTheme, saveTheme, THEMES, type Ground, type Theme } from '@/lib/theme';
 import type { Update } from '@/lib/update';
+import { AccountsSection } from './Accounts';
 import { ArrowLeft, Check } from './Icons';
 import { UpdateRow } from './UpdateRow';
 
@@ -12,7 +13,7 @@ const NAMES: Record<Theme, { name: string; hint: string }> = {
   system: { name: 'System', hint: 'This device’s mode: White in light, Black in dark.' },
 };
 
-/** The version of this Orla, and the ground this browser draws it on. */
+/** The version of this Orla, the accounts its sessions run on, and the ground this browser draws it on. */
 export function SettingsView({ onBack, update }: { onBack: () => void; update: Update }) {
   return (
     <div className="lib st">
@@ -30,6 +31,7 @@ export function SettingsView({ onBack, update }: { onBack: () => void; update: U
             <h2 id="st-version">Version</h2>
             <UpdateRow update={update} />
           </section>
+          <AccountsSection />
           <section className="st-section" aria-labelledby="st-theme">
             <h2 id="st-theme">Theme</h2>
             <p className="st-lead">The ground of every screen, the login included. Kept in this browser.</p>

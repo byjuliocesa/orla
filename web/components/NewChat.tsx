@@ -26,6 +26,7 @@ export function NewChat({
 }) {
   const [hello] = useState(() => PROMPTS[Math.floor(Math.random() * PROMPTS.length)]!);
   const [sending, setSending] = useState(false);
+  const [account, setAccount] = useState('');
   // Leaving the page while it sends must not pull the owner back to the new session.
   const alive = useRef(true);
   useEffect(() => {
@@ -37,7 +38,7 @@ export function NewChat({
 
   const send = async (o: Outgoing) => {
     const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const s = await api.createSession(''); // the server's home directory
+    const s = await api.createSession('', account); // the server's home directory
     await api.startRun(s.id, {
       prompt: o.prompt,
       attachments: o.attachments,
@@ -77,7 +78,7 @@ export function NewChat({
               <Typed text={hello} fromStart speed={42} />
             </h1>
           </div>
-          <PromptBox draftKey="orla.new-chat.draft" placeholder="Describe the task, or the project to start" onSend={send} flood onSending={setSending} />
+          <PromptBox draftKey="orla.new-chat.draft" placeholder="Describe the task, or the project to start" onSend={send} flood onSending={setSending} account={account} onAccount={async (id) => setAccount(id)} />
         </div>
       </div>
     </>

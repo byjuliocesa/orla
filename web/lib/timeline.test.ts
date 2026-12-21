@@ -84,3 +84,21 @@ describe('words for outcomes and steps', () => {
     expect(toolSummary({ command: 'ls /srv/shopping' }, '/srv/shop')).toBe('ls /srv/shopping');
   });
 });
+
+describe('a run that changes account', () => {
+  it('says so between its steps and adds up what each account used', () => {
+    const t = buildTimeline([
+      ev('run.started', { prompt: 'fix it' }),
+      ev('usage', { scope: 'run', turns: 2, input_tokens: 4, output_tokens: 10, duration_ms: 100, list_cost_usd: 0.5 }),
+      ev('account.switched', { from: 'Work', to: 'Personal', reason: 'limit' }),
+      ev('message.assistant', { text: 'done' }),
+      ev('usage', { scope: 'run', turns: 1, input_tokens: 1, output_tokens: 5, duration_ms: 50, list_cost_usd: 0.25 }),
+      ev('account.switched', { from: 'Personal', reason: 'limit' }),
+    ]);
+    const run = t.runs[0]!;
+    expect(run.steps.map((s) => s.kind)).toEqual(['account', 'message', 'account']);
+    expect(run.steps[0]).toMatchObject({ from: 'Work', to: 'Personal' });
+    expect(run.steps[2]).toMatchObject({ from: 'Personal', to: undefined });
+    expect(run.usage).toEqual({ input: 5, output: 15, cacheRead: 0, cacheWrite: 0, turns: 3, durationMs: 150, costUsd: 0.75 });
+  });
+});

@@ -16,6 +16,7 @@ internal/auth/       Access to the API
 internal/events/     The common event format and its bus
 internal/store/      SQLite persistence
 internal/session/    Sessions and runs
+internal/account/    The Claude Code logins runs can use
 internal/terminal/   PTYs
 internal/git/        Worktrees, diffs, merges
 internal/engine/cli/ Engine A: the official coding CLIs
@@ -146,7 +147,7 @@ A request with the cookie that changes something must come from Orla's own pages
 | `GET /v1/sessions` | Agent sessions, each with its `state` (`working`, `waiting`, `idle`, `ended`), `pending` requests and `last_run`. |
 | `POST /v1/sessions` | New session: `{"agent": "claude", "cwd": "..."}`. |
 | `GET /v1/sessions/{id}` | A session and its runs. |
-| `PATCH /v1/sessions/{id}` | Rename, pin or archive it: `{"title": "...", "pinned": true, "archived": true}`, each optional. |
+| `PATCH /v1/sessions/{id}` | Rename, pin or archive it, or pick its account: `{"title": "...", "pinned": true, "archived": true, "account": "..."}`, each optional. |
 | `DELETE /v1/sessions/{id}` | Forget a session at rest, with its runs and events; its folder stays. 409 while it works, waits on you or holds a worktree. |
 | `POST /v1/sessions/{id}/runs` | Start a run: `{"prompt": "...", "permission_mode": "...", "model": "..."}`. 409 while one is in progress. |
 | `POST /v1/sessions/{id}/cancel` | Cancel the run in progress. |
@@ -163,6 +164,13 @@ A request with the cookie that changes something must come from Orla's own pages
 | `GET /v1/sessions/{id}/merge` | What merging the worktree's branch into its base would do: commits ahead and behind, conflicts. |
 | `POST /v1/sessions/{id}/merge` | Merge it, in the work tree that has the base checked out. 409 with git's words when it cannot. |
 | `DELETE /v1/sessions/{id}/worktree` | Remove the session's worktree; uncommitted work goes to a stash, an unmerged branch stays. |
+| `GET /v1/accounts` | The Claude Code accounts of this machine, with their usage, and `auto_switch`. `?check=cached` first asks for the usage older than 5 minutes, `?check=now` for all of it. |
+| `PATCH /v1/accounts` | `{"auto_switch": true}`: a run that hits its account's limit goes on in another. |
+| `POST /v1/accounts/{id}/use` | Make it the account of every session that did not pick its own. |
+| `PATCH /v1/accounts/{id}` | Rename it: `{"name": "..."}`. |
+| `DELETE /v1/accounts/{id}` | Sign it out and delete its login. 409 while a run uses it, and for the machine's own. |
+| `POST /v1/account-logins` | Start the sign-in of one more account: returns `login` and the `page` to open. |
+| `POST /v1/account-logins/{login}/code` | Finish it: `{"code": "...", "name": "optional"}`. `DELETE` without `/code` drops it. |
 | `GET /v1/models` | The models the account can use, as Claude Code lists them: `families`, each with the version it runs (`resolved`), and `versions`. `reserve` when Claude Code never answered, `newer` when a newer Claude Code is out. `?check=now` asks again. |
 | `GET /v1/update` | The version running, the latest release and what a restart would cut. `?check=cached` asks GitHub at most every 30 minutes, `?check=now` always. |
 | `POST /v1/update` | Install the latest release and restart: `{"interrupt": ["run_...", "term_..."]}`, the activity it may cut. With anything else running it installs and leaves the restart for another call. 409 in a build from source. |

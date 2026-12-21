@@ -18,6 +18,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/byjuliocesa/orla/internal/account"
 	"github.com/byjuliocesa/orla/internal/auth"
 	"github.com/byjuliocesa/orla/internal/automation"
 	"github.com/byjuliocesa/orla/internal/engine/cli"
@@ -110,6 +111,16 @@ func serve(args []string) error {
 		}
 	})
 	sessions.SecretsFrom(shelf.SecretValues)
+	// The accounts' logins stay out of the library: they are this machine's alone.
+	claudeHome := home
+	if dir := os.Getenv("CLAUDE_CONFIG_DIR"); dir != "" {
+		claudeHome = dir
+	}
+	accounts, err := account.Open(filepath.Join(*dataDir, "accounts"), claudeHome, claude.Exe, claude.Status, log)
+	if err != nil {
+		return fmt.Errorf("accounts: %w", err)
+	}
+	sessions.AccountsFrom(accounts)
 	go func() {
 		if err := shelf.ApplyMCP(ctx); err != nil {
 			log.Warn("library mcp", "err", err)
@@ -171,6 +182,7 @@ func serve(args []string) error {
 			Updater:     update.New(server.Interruptible(db, terminals)),
 			Shelf:       shelf,
 			Models:      models.Get,
+			Accounts:    accounts,
 			Agents: []server.Agent{{
 				ID: "claude", Name: "Claude Code", Status: claude.Status,
 				Install: []string{"sh", "-c", cli.InstallCommand},

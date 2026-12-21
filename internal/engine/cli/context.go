@@ -68,7 +68,7 @@ func (c Claude) context(ctx context.Context, cwd string, args []string) (Context
 	path := c.exe()
 	cmd := exec.CommandContext(ctx, path, args...)
 	cmd.Dir = cwd
-	cmd.Env = headlessEnv()
+	cmd.Env = errandEnv(ctx)
 	cmd.Stdin = strings.NewReader("/context")
 	out, err := cmd.Output()
 	if err != nil {

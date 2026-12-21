@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/byjuliocesa/orla/internal/account"
 	"github.com/byjuliocesa/orla/internal/auth"
 	"github.com/byjuliocesa/orla/internal/engine/cli"
 	"github.com/byjuliocesa/orla/internal/events"
@@ -74,6 +75,9 @@ type Service struct {
 
 	// secretsFrom reads the values of the secrets a session receives.
 	secretsFrom func(names []string) (map[string]string, error)
+	// accounts sign each run in; nil leaves every run on the CLI's own login.
+	accounts *account.Manager
+
 	// redactors hide, by run id, the secret values of a run in progress. Guarded by mu.
 	redactors map[string]*strings.Replacer
 
@@ -227,7 +231,7 @@ func (s *Service) Fork(ctx context.Context, from store.Session, title, at, run s
 	}
 	sess := store.Session{
 		ID: id.New("ses"), Agent: from.Agent, Cwd: from.Cwd, Created: time.Now().UTC(),
-		Title: title, ForkOf: from.NativeSession, ForkAt: at, ForkParent: from.ID, ForkRun: run,
+		Title: title, ForkOf: from.NativeSession, ForkAt: at, ForkParent: from.ID, ForkRun: run, Account: from.Account,
 	}
 	return sess, s.store.CreateSession(ctx, sess)
 }
@@ -343,14 +347,7 @@ func (s *Service) Start(ctx context.Context, sessionID string, opts RunOptions) 
 			// After the run too: a repository it cloned gets its files before the next message.
 			defer s.beforeRun(record, sess.Cwd)
 		}
-		outcome := runner.Run(runCtx, spec,
-			func(out cli.Out) { s.publish(record, sess, run.ID, out.Type, out.Data) },
-			func(native string) {
-				sess.NativeSession = native
-				if err := s.store.SetNativeSession(record, sess.ID, native); err != nil {
-					s.log.Error("saving native session", "session", sess.ID, "err", err)
-				}
-			})
+		outcome := s.runOnAccount(runCtx, record, &sess, run.ID, runner, spec, secrets)
 
 		s.publish(record, sess, run.ID, events.RunFinished, map[string]any{
 			"status": outcome.Status, "summary": outcome.Summary,

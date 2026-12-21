@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/byjuliocesa/orla/internal/account"
 	"github.com/byjuliocesa/orla/internal/auth"
 	"github.com/byjuliocesa/orla/internal/engine/cli"
 	"github.com/byjuliocesa/orla/internal/events"
@@ -46,6 +47,8 @@ type Deps struct {
 	Models func(ctx context.Context, now bool) cli.Models
 	// Agents are the coding agents Orla can run, for the first visit to check.
 	Agents []Agent
+	// Accounts are the Claude Code logins runs can use; nil serves no account routes.
+	Accounts *account.Manager
 	// Shelf keeps the owner's library in a git repository; nil leaves the library unsynced.
 	Shelf *library.Manager
 	// Titler names a session from its first prompt; nil leaves sessions unnamed.
@@ -65,6 +68,7 @@ type Server struct {
 	automations *automation.Manager
 	shelf       *library.Manager
 	agents      []Agent
+	accounts    *account.Manager
 	loginMu     sync.Mutex
 	logins      map[string]*signIn
 	log         *slog.Logger
@@ -102,7 +106,7 @@ type cachedContext struct {
 func New(d Deps) http.Handler {
 	s := &Server{
 		log: d.Log, terminals: d.Terminals, store: d.Store, bus: d.Bus, sessions: d.Sessions,
-		hookURL: d.HookURL, worktrees: d.Worktrees, uploads: d.Uploads, titler: d.Titler, contexter: d.Contexter, contexts: map[string]cachedContext{}, library: d.Library, libraries: map[string]cachedLibrary{}, automations: d.Automations, whatsapp: d.WhatsApp, shelf: d.Shelf, agents: d.Agents, updater: d.Updater, logins: map[string]*signIn{},
+		hookURL: d.HookURL, worktrees: d.Worktrees, uploads: d.Uploads, titler: d.Titler, contexter: d.Contexter, contexts: map[string]cachedContext{}, library: d.Library, libraries: map[string]cachedLibrary{}, automations: d.Automations, whatsapp: d.WhatsApp, shelf: d.Shelf, agents: d.Agents, accounts: d.Accounts, updater: d.Updater, logins: map[string]*signIn{},
 	}
 
 	api := http.NewServeMux()
@@ -137,6 +141,16 @@ func New(d Deps) http.Handler {
 	api.HandleFunc("POST /v1/agents/{id}/login", s.startLogin)
 	api.HandleFunc("POST /v1/agents/{id}/login/code", s.finishLogin)
 	api.HandleFunc("DELETE /v1/agents/{id}/login", s.cancelLogin)
+	if d.Accounts != nil {
+		api.HandleFunc("GET /v1/accounts", s.listAccounts)
+		api.HandleFunc("PATCH /v1/accounts", s.accountSettings)
+		api.HandleFunc("PATCH /v1/accounts/{id}", s.renameAccount)
+		api.HandleFunc("POST /v1/accounts/{id}/use", s.useAccount)
+		api.HandleFunc("DELETE /v1/accounts/{id}", s.removeAccount)
+		api.HandleFunc("POST /v1/account-logins", s.startAccountLogin)
+		api.HandleFunc("POST /v1/account-logins/{login}/code", s.finishAccountLogin)
+		api.HandleFunc("DELETE /v1/account-logins/{login}", s.cancelAccountLogin)
+	}
 	api.HandleFunc("GET /v1/library", s.libraryStatus)
 	api.HandleFunc("GET /v1/library/key", s.libraryKey)
 	api.HandleFunc("POST /v1/library/key", s.generateLibraryKey)

@@ -18,6 +18,7 @@ func TestForkPointIsTheLastMessageOfThatAnswer(t *testing.T) {
 		`{"type":"assistant","uuid":"a2","message":{"content":[{"type":"tool_use"}]}}`,
 		`{"type":"user","uuid":"t1","message":{"content":[{"type":"tool_result"}]}}`,
 		`{"type":"assistant","uuid":"side","isSidechain":true,"message":{"content":[]}}`,
+		`{"type":"user","uuid":"g","message":{"content":"` + strings.ReplaceAll(GoOn("first"), "\n", `\n`) + `"}}`,
 		`{"type":"assistant","uuid":"a3","message":{"content":[{"type":"text"}]}}`,
 		`{"type":"user","uuid":"m","isMeta":true,"message":{"content":"caveat"}}`,
 		`{"type":"user","uuid":"u2","message":{"content":[{"type":"text"},{"type":"image"}]}}`,

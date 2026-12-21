@@ -38,6 +38,8 @@ type Session struct {
 	Flows []string `json:"flows"`
 	// Secrets name the library's secrets this session receives; none unless the owner turns it on.
 	Secrets []string `json:"secrets"`
+	// Account is the Claude Code account this session runs on; empty follows the one in use.
+	Account string `json:"account,omitempty"`
 }
 
 // Run statuses. A run is "running" from start until it finishes one of the other ways.
@@ -64,8 +66,8 @@ func formatTime(t time.Time) string { return t.UTC().Format(time.RFC3339Nano) }
 
 func (s *Store) CreateSession(ctx context.Context, x Session) error {
 	_, err := s.db.ExecContext(ctx,
-		`INSERT INTO sessions (id, agent, cwd, native_session, terminal, created, title, fork_of, fork_at, fork_parent, fork_run) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		x.ID, x.Agent, x.Cwd, x.NativeSession, x.Terminal, formatTime(x.Created), x.Title, x.ForkOf, x.ForkAt, x.ForkParent, x.ForkRun)
+		`INSERT INTO sessions (id, agent, cwd, native_session, terminal, created, title, fork_of, fork_at, fork_parent, fork_run, account) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		x.ID, x.Agent, x.Cwd, x.NativeSession, x.Terminal, formatTime(x.Created), x.Title, x.ForkOf, x.ForkAt, x.ForkParent, x.ForkRun, x.Account)
 	return err
 }
 
@@ -87,7 +89,7 @@ func (s *Store) Sessions(ctx context.Context) ([]Session, error) {
 
 func (s *Store) sessions(ctx context.Context, where string, args ...any) ([]Session, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT id, agent, cwd, native_session, terminal, created, title, pinned, archived, fork_of, fork_at, fork_parent, fork_run, skills_off, flows, skills_always, secrets FROM sessions `+where, args...)
+		`SELECT id, agent, cwd, native_session, terminal, created, title, pinned, archived, fork_of, fork_at, fork_parent, fork_run, skills_off, flows, skills_always, secrets, account FROM sessions `+where, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -99,7 +101,7 @@ func (s *Store) sessions(ctx context.Context, where string, args ...any) ([]Sess
 		var archived sql.NullString
 		var skillsOff, flows, always, secrets string
 		if err := rows.Scan(&x.ID, &x.Agent, &x.Cwd, &x.NativeSession, &x.Terminal, &created,
-			&x.Title, &x.Pinned, &archived, &x.ForkOf, &x.ForkAt, &x.ForkParent, &x.ForkRun, &skillsOff, &flows, &always, &secrets); err != nil {
+			&x.Title, &x.Pinned, &archived, &x.ForkOf, &x.ForkAt, &x.ForkParent, &x.ForkRun, &skillsOff, &flows, &always, &secrets, &x.Account); err != nil {
 			return nil, err
 		}
 		_ = json.Unmarshal([]byte(skillsOff), &x.SkillsOff)
@@ -128,12 +130,12 @@ func (s *Store) sessions(ctx context.Context, where string, args ...any) ([]Sess
 	return out, rows.Err()
 }
 
-// LatestLimits is the newest report of the account's plan windows, from any session, with
-// when it came. ok is false when no run has reported one yet.
+// LatestLimits is the newest report of the machine's own account's plan windows, from any
+// session, with when it came; a run on another account names it in its report. ok is false when no run has reported one yet.
 func (s *Store) LatestLimits(ctx context.Context) (limits []byte, at time.Time, ok bool, err error) {
 	var data, when string
 	err = s.db.QueryRowContext(ctx,
-		`SELECT data, time FROM events WHERE type = 'usage' AND data LIKE '%"scope":"account"%' ORDER BY time DESC LIMIT 1`).Scan(&data, &when)
+		`SELECT data, time FROM events WHERE type = 'usage' AND data LIKE '%"scope":"account"%' AND json_extract(data, '$.account') IS NULL ORDER BY time DESC LIMIT 1`).Scan(&data, &when)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, time.Time{}, false, nil
 	}
@@ -281,6 +283,18 @@ func (s *Store) SetSessionSecrets(ctx context.Context, id string, names []string
 	}
 	b, _ := json.Marshal(names)
 	_, err := s.db.ExecContext(ctx, `UPDATE sessions SET secrets = ? WHERE id = ?`, string(b), id)
+	return err
+}
+
+// SetSessionAccount sets the account a session runs on; empty follows the one in use.
+func (s *Store) SetSessionAccount(ctx context.Context, id, account string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE sessions SET account = ? WHERE id = ?`, account, id)
+	return err
+}
+
+// DropAccount has the sessions that picked a removed account follow the one in use.
+func (s *Store) DropAccount(ctx context.Context, account string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE sessions SET account = '' WHERE account = ?`, account)
 	return err
 }
 

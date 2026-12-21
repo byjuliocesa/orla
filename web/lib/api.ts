@@ -1,7 +1,7 @@
 import type { ModelList } from './models';
 import type { WhatsAppStatus } from '@/components/WhatsAppView';
 import type { UpdateStatus } from './update';
-import type { AgentInfo, EnvLink, EnvList, McpInput, McpList, Automation, AutomationLine, ChangedFile, LibraryStatus, SavedSession, Changes, Flow, FlowStep, MergeState, OrlaEvent, PendingApproval, Repo, SecretList, Session, TerminalInfo, Worktree } from './types';
+import type { AccountList, AgentInfo, EnvLink, EnvList, McpInput, McpList, Automation, AutomationLine, ChangedFile, LibraryStatus, SavedSession, Changes, Flow, FlowStep, MergeState, OrlaEvent, PendingApproval, Repo, SecretList, Session, TerminalInfo, Worktree } from './types';
 
 /** The browser is not logged in, or its login ended. */
 export class Unauthorized extends Error {
@@ -122,7 +122,17 @@ export const api = {
 
   /** The models the account can use; now has Orla ask Claude Code again. */
   models: (now?: boolean) => call<ModelList>('GET', `/v1/models${now ? '?check=now' : ''}`),
-  limits: () => call<PlanLimits>('GET', '/v1/limits'),
+  /** Of one account; without it, of the one in use. */
+  limits: (account?: string) => call<PlanLimits>('GET', `/v1/limits${account ? `?account=${encodeURIComponent(account)}` : ''}`),
+  /** Without check it answers at once; 'cached' asks for the usage older than 5 minutes, 'now' for all of it. */
+  accounts: (check?: 'cached' | 'now') => call<AccountList>('GET', `/v1/accounts${check ? `?check=${check}` : ''}`),
+  useAccount: (id: string) => call<AccountList>('POST', `/v1/accounts/${id}/use`),
+  renameAccount: (id: string, name: string) => call<AccountList>('PATCH', `/v1/accounts/${id}`, { name }),
+  removeAccount: (id: string) => call<AccountList>('DELETE', `/v1/accounts/${id}`),
+  autoSwitch: (on: boolean) => call<AccountList>('PATCH', '/v1/accounts', { auto_switch: on }),
+  startAccountLogin: (account?: string) => call<{ login: string; page: string }>('POST', '/v1/account-logins', { account: account ?? '' }),
+  finishAccountLogin: (login: string, code: string, name: string) => call<AccountList>('POST', `/v1/account-logins/${login}/code`, { code, name }),
+  cancelAccountLogin: (login: string) => call<void>('DELETE', `/v1/account-logins/${login}`),
   context: (session: string) => call<{ context: ContextUsage | null }>('GET', `/v1/sessions/${session}/context`).then((r) => r.context),
   files: (cwd: string, q: string) => call<{ files: { path: string; dir?: boolean }[] }>('GET', `/v1/files?cwd=${encodeURIComponent(cwd)}&q=${encodeURIComponent(q)}`).then((r) => r.files),
   history: (session: string) => call<{ events: OrlaEvent[] }>('GET', `/v1/sessions/${session}/history`).then((r) => r.events ?? []),
@@ -178,11 +188,11 @@ export const api = {
   skills: (cwd: string) => call<{ skills: { name: string; description?: string; scope: string; tokens: number; flow?: boolean; orla?: boolean }[] }>('GET', `/v1/skills?cwd=${encodeURIComponent(cwd)}`),
   forkSession: (session: string, run?: string) => call<Session>('POST', `/v1/sessions/${session}/fork`, run ? { run } : undefined),
   sessions: () => call<{ sessions: Session[] }>('GET', '/v1/sessions').then((r) => r.sessions),
-  createSession: (cwd: string, agent = 'claude') =>
-    call<Session>('POST', '/v1/sessions', { cwd, agent }),
+  createSession: (cwd: string, account = '') =>
+    call<Session>('POST', '/v1/sessions', { cwd, agent: 'claude', account }),
   startRun: (session: string, opts: RunOptions) =>
     call<{ id: string }>('POST', `/v1/sessions/${session}/runs`, opts),
-  updateSession: (session: string, change: { title?: string; pinned?: boolean; archived?: boolean ;  skills_off?: string[]; skills_always?: string[]; flows?: string[]; secrets?: string[] }) =>
+  updateSession: (session: string, change: { title?: string; pinned?: boolean; archived?: boolean ;  skills_off?: string[]; skills_always?: string[]; flows?: string[]; secrets?: string[]; account?: string }) =>
     call<Session>('PATCH', `/v1/sessions/${session}`, change),
   deleteSession: (session: string) => call<void>('DELETE', `/v1/sessions/${session}`),
   cancel: (session: string) => call<void>('POST', `/v1/sessions/${session}/cancel`),

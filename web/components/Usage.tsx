@@ -1,17 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, type PlanLimits } from '@/lib/api';
+import type { AccountList } from '@/lib/types';
+import { Check, UserIcon } from './Icons';
+import { toast } from './Toast';
 import { Tooltip } from './Tooltip';
 
-const NAMES: Record<string, string> = { five_hour: '5-hour limit', seven_day: 'Weekly · all models', seven_day_opus: 'Weekly · Opus', seven_day_sonnet: 'Weekly · Sonnet' };
+export const NAMES: Record<string, string> = { five_hour: '5-hour limit', seven_day: 'Weekly · all models', seven_day_opus: 'Weekly · Opus', seven_day_sonnet: 'Weekly · Sonnet' };
 const ORDER = ['five_hour', 'seven_day', 'seven_day_opus', 'seven_day_sonnet'];
 
 // The windows beside the send button, with the short label each carries there.
 const SHOWN: Record<string, string> = { five_hour: '5h', seven_day: '7d' };
 
-const percent = (used: number) => Math.round(used * 100);
-const tone = (used: number) => (percent(used) >= 90 ? 'fail' : percent(used) >= 75 ? 'wait' : 'ok');
+export const percent = (used: number) => Math.round(used * 100);
+export const tone = (used: number) => (percent(used) >= 90 ? 'fail' : percent(used) >= 75 ? 'wait' : 'ok');
 
-function resets(at: number | undefined, name: string): string {
+export function resets(at: number | undefined, name: string): string {
   if (!at) return '';
   const d = new Date(at * 1000);
   const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -21,21 +24,25 @@ function resets(at: number | undefined, name: string): string {
 /**
  * How much of the plan is used, as Claude Code last reported it: a ring and a percentage for the
  * 5-hour and the weekly windows, and on a click every window with its reset. Only runs report it,
- * so it is as of the last run.
+ * so it is as of the last run. With more than one account, the panel also picks the one to run on.
  */
-export function UsageRing({ refreshKey }: { refreshKey?: unknown }) {
+export function UsageRing({ refreshKey, account = '', onPick }: { refreshKey?: unknown; account?: string; onPick: (id: string) => Promise<void> }) {
+  const [list, setList] = useState<AccountList | null>(null);
+  const [picking, setPicking] = useState(false);
   const [plan, setPlan] = useState<PlanLimits | null>(null);
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
 
   const load = useCallback(() => {
-    api.limits().then(setPlan, () => {});
-  }, []);
-  useEffect(load, [load, refreshKey]);
+    api.limits(account).then(setPlan, () => {});
+  }, [account]);
+  useEffect(load, [load, refreshKey, open]);
   useEffect(() => {
     const t = setInterval(load, 60_000);
     return () => clearInterval(t);
   }, [load]);
+
+  useEffect(() => void api.accounts().then(setList, () => {}), [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -50,7 +57,20 @@ export function UsageRing({ refreshKey }: { refreshKey?: unknown }) {
   }, [open]);
 
   const windows = Object.entries(plan?.limits ?? {}).sort(([a], [b]) => ORDER.indexOf(a) - ORDER.indexOf(b));
-  if (windows.length === 0) return null;
+  const accounts = (list?.accounts.length ?? 0) > 1 ? list!.accounts : [];
+  if (windows.length === 0 && accounts.length === 0) return null;
+  const inUse = accounts.find((a) => a.current);
+  const pick = async (id: string) => {
+    if (id === account || picking) return;
+    setPicking(true);
+    try {
+      await onPick(id);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'The change did not reach Orla.');
+    } finally {
+      setPicking(false);
+    }
+  };
   const main = windows.filter(([name]) => name in SHOWN);
   const shown = main.length > 0 ? main : windows.slice(0, 1);
   const r = 7;
@@ -63,6 +83,7 @@ export function UsageRing({ refreshKey }: { refreshKey?: unknown }) {
         off={open}
         label={
           <span className="usage-tip">
+            {shown.length === 0 && 'Account'}
             {shown.map(([name, w]) => (
               <span key={name} className="usage-tip-row">
                 <span>
@@ -77,10 +98,11 @@ export function UsageRing({ refreshKey }: { refreshKey?: unknown }) {
         <button
           type="button"
           className="usage-ring"
-          aria-label={`Plan usage: ${shown.map(([name, w]) => `${NAMES[name] ?? name.replace(/_/g, ' ')} ${percent(w.used)}%`).join(', ')}`}
+          aria-label={shown.length === 0 ? 'Account' : `Plan usage: ${shown.map(([name, w]) => `${NAMES[name] ?? name.replace(/_/g, ' ')} ${percent(w.used)}%`).join(', ')}`}
           aria-expanded={open}
           onClick={() => setOpen(!open)}
         >
+          {shown.length === 0 && <UserIcon />}
           {shown.map(([name, w]) => (
             <span key={name} className="usage-window" data-tone={tone(w.used)}>
               <svg viewBox="0 0 18 18" width="16" height="16" aria-hidden="true">
@@ -96,7 +118,7 @@ export function UsageRing({ refreshKey }: { refreshKey?: unknown }) {
       {open && (
         <div className="usage-pop" role="dialog" aria-label="Plan usage limits">
           <div className="usage-head">
-            <span>Plan usage limits</span>
+            <span>{windows.length ? 'Plan usage limits' : 'No usage reported yet'}</span>
           </div>
           {windows.map(([name, w]) => (
             <div key={name} className="usage-row" data-tone={tone(w.used)}>
@@ -111,7 +133,20 @@ export function UsageRing({ refreshKey }: { refreshKey?: unknown }) {
               </span>
             </div>
           ))}
-          {plan?.at && <p className="usage-note">As of the last run, {new Date(plan.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</p>}
+          {plan?.at && windows.length > 0 && <p className="usage-note">As of {new Date(plan.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</p>}
+          {accounts.length > 0 && (
+            <div className="usage-accounts" role="radiogroup" aria-label="Account of this session">
+              <span aria-hidden="true">Account of this session</span>
+              {[{ id: '', name: `In use: ${inUse?.name ?? ''}`, signed_in: true }, ...accounts].map((a) => (
+                <button key={a.id} type="button" role="radio" className="usage-account" aria-checked={a.id === account} disabled={picking || !a.signed_in} onClick={() => void pick(a.id)}>
+                  <UserIcon />
+                  <span className="usage-account-name">{a.name}</span>
+                  {!a.signed_in && <span className="usage-dim">Signed out</span>}
+                  {a.id === account && <Check />}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </div>

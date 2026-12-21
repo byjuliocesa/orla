@@ -10,6 +10,18 @@ import (
 	"strings"
 )
 
+// goOn starts what Orla tells the agent when a run goes on after its account refused it: the same
+// message, so it counts as no prompt of its own.
+const goOn = "Orla: this message was cut short because of the account it ran on, and now goes on. "
+
+// GoOn asks the agent to go on with a prompt its transcript already has.
+func GoOn(prompt string) string {
+	return goOn + "Go on from where it stopped; do not redo what is already done. The message was:\n\n" + prompt
+}
+
+// IsGoOn says whether a prompt is one GoOn wrote.
+func IsGoOn(prompt string) bool { return strings.HasPrefix(prompt, goOn) }
+
 // ErrNoForkPoint: the conversation has no answer to the given prompt in its transcript.
 var ErrNoForkPoint = errors.New("that message is not in Claude Code's transcript")
 
@@ -77,10 +89,11 @@ func ForkPoint(native string, nth int) (string, error) {
 func isPrompt(content json.RawMessage) bool {
 	var s string
 	if json.Unmarshal(content, &s) == nil {
-		return s != ""
+		return s != "" && !IsGoOn(s)
 	}
 	var blocks []struct {
 		Type string `json:"type"`
+		Text string `json:"text"`
 	}
 	if json.Unmarshal(content, &blocks) != nil {
 		return false
@@ -88,6 +101,9 @@ func isPrompt(content json.RawMessage) bool {
 	text := false
 	for _, b := range blocks {
 		if b.Type == "tool_result" {
+			return false
+		}
+		if IsGoOn(b.Text) {
 			return false
 		}
 		text = text || b.Type == "text"

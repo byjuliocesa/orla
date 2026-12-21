@@ -15,6 +15,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/byjuliocesa/orla/internal/account"
 	"github.com/byjuliocesa/orla/internal/engine/cli"
 	"github.com/byjuliocesa/orla/internal/events"
 	"github.com/byjuliocesa/orla/internal/session"
@@ -102,8 +103,14 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Agent string `json:"agent"`
 		Cwd   string `json:"cwd"`
+		// Account is the one the session runs on; empty follows the one in use.
+		Account string `json:"account"`
 	}
 	if !decode(w, r, &body) {
+		return
+	}
+	if !s.canRunOn(body.Account) {
+		writeError(w, http.StatusBadRequest, "no such account")
 		return
 	}
 	if body.Agent == "" {
@@ -131,7 +138,19 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	if body.Account != "" {
+		if err := s.store.SetSessionAccount(r.Context(), x.ID, body.Account); err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		x.Account = body.Account
+	}
 	writeJSON(w, http.StatusCreated, s.view(r.Context(), x))
+}
+
+// canRunOn says whether a session may pick an account; empty is no pick.
+func (s *Server) canRunOn(id string) bool {
+	return id == "" || (s.accounts != nil && s.accounts.Known(id))
 }
 
 func (s *Server) getSession(w http.ResponseWriter, r *http.Request) {
@@ -166,8 +185,14 @@ func (s *Server) updateSession(w http.ResponseWriter, r *http.Request) {
 		SkillsAlways *[]string `json:"skills_always"`
 		// Secrets replaces the secrets this session receives, by name.
 		Secrets *[]string `json:"secrets"`
+		// Account is the one the session runs on from its next message; empty follows the one in use.
+		Account *string `json:"account"`
 	}
 	if !decode(w, r, &body) {
+		return
+	}
+	if body.Account != nil && !s.canRunOn(*body.Account) {
+		writeError(w, http.StatusBadRequest, "no such account")
 		return
 	}
 	if body.Secrets != nil {
@@ -205,6 +230,9 @@ func (s *Server) updateSession(w http.ResponseWriter, r *http.Request) {
 	}
 	if body.Secrets != nil {
 		err = errors.Join(err, s.store.SetSessionSecrets(ctx, x.ID, *body.Secrets))
+	}
+	if body.Account != nil {
+		err = errors.Join(err, s.store.SetSessionAccount(ctx, x.ID, *body.Account))
 	}
 	if body.SkillsOff != nil || body.Flows != nil {
 		if body.SkillsOff != nil {
@@ -330,8 +358,26 @@ func countPrompts(runs []store.Run, id string) int {
 	return 0
 }
 
-// limits is the account's plan windows as last reported by any run, and when.
+// limits is an account's plan windows as last reported, and when: the account of ?session=, the
+// one in ?account=, else the one in use.
 func (s *Server) limits(w http.ResponseWriter, r *http.Request) {
+	if s.accounts != nil {
+		picked := r.URL.Query().Get("account")
+		if sid := r.URL.Query().Get("session"); sid != "" {
+			if x, err := s.store.Session(r.Context(), sid); err == nil {
+				picked = x.Account
+			}
+		}
+		acct := s.accounts.Resolve(picked)
+		if u, ok := s.accounts.Usage(acct); ok {
+			writeJSON(w, http.StatusOK, map[string]any{"limits": u.Limits, "at": u.At})
+			return
+		}
+		if acct != account.Machine {
+			writeJSON(w, http.StatusOK, map[string]any{"limits": nil})
+			return
+		}
+	}
 	data, at, ok, err := s.store.LatestLimits(r.Context())
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
@@ -439,7 +485,13 @@ func (s *Server) startRun(w http.ResponseWriter, r *http.Request) {
 func (s *Server) nameSession(id, prompt string) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	title, err := s.titler(ctx, prompt)
+	named, err := s.store.Session(ctx, id)
+	if err != nil {
+		return
+	}
+	asked, done := s.signedIn(ctx, named)
+	title, err := s.titler(asked, prompt)
+	done()
 	if err != nil || title == "" {
 		s.log.Warn("naming a session", "session", id, "err", err)
 		return
@@ -527,6 +579,8 @@ func (s *Server) sessionContext(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), time.Minute)
 	defer cancel()
+	ctx, done := s.signedIn(ctx, x)
+	defer done()
 	u, err := s.contexter(ctx, native, x.Cwd, cli.SkillSettings(sessionOff(x)))
 	if err != nil {
 		writeError(w, http.StatusBadGateway, "Claude Code did not report the context: "+err.Error())

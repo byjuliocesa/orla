@@ -500,6 +500,12 @@ function Composer({
         onStop={inTerminal ? undefined : onStop}
         queued={queued}
         cwd={session.cwd}
+        account={session.account}
+        onAccount={async (id) => {
+          await api.updateSession(session.id, { account: id });
+          onStarted();
+          if (busy) toast('Applies from the next message.', 'info');
+        }}
         sessionMode={session.permission_mode}
         sessionModel={asked?.askedModel}
         sessionEffort={asked?.effort}

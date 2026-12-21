@@ -552,6 +552,15 @@ button[aria-pressed='true']:is(:hover, :focus-visible):not(:disabled) .i-out-a {
 button[aria-pressed='true']:is(:hover, :focus-visible):not(:disabled) .i-out-b {
   transform: translate(1px, -1px);
 }
+button :is(.i-swap-a, .i-swap-b) {
+  transition: transform 260ms var(--ease-out);
+}
+button:is(:hover, :focus-visible):not(:disabled) .i-swap-a {
+  transform: translateX(1.5px);
+}
+button:is(:hover, :focus-visible):not(:disabled) .i-swap-b {
+  transform: translateX(-1.5px);
+}
 button:is(:hover, :focus-visible):not(:disabled) .i-key {
   transform: rotate(-20deg);
 }
@@ -568,7 +577,8 @@ button:has(.i-lid):is(:hover, :focus-visible):not(:disabled) svg {
   button .i-plus,
   button .i-sync,
   button .i-key,
-  button .i-copy {
+  button .i-copy,
+  button :is(.i-swap-a, .i-swap-b) {
     transition: none;
   }
 }

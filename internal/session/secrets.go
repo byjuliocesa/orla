@@ -7,6 +7,8 @@ import (
 	"maps"
 	"slices"
 	"strings"
+
+	"github.com/byjuliocesa/orla/internal/account"
 )
 
 // SecretsFrom sets where the values of a session's secrets come from, by name. Call it before
@@ -54,8 +56,8 @@ func secretNote(vals map[string]string) string {
 const minRedacted = 4
 
 // redactor replaces a run's secret values with their names, as in [GITHUB_TOKEN]; nil when the
-// run has none to hide.
-func redactor(vals map[string]string) *strings.Replacer {
+// run has none to hide. logins are the account logins the run had.
+func redactor(vals map[string]string, logins ...string) *strings.Replacer {
 	names := slices.SortedFunc(maps.Keys(vals), func(a, b string) int {
 		// Longest first, so a value inside another does not leave the rest of it showing.
 		return cmp.Or(cmp.Compare(len(vals[b]), len(vals[a])), cmp.Compare(a, b))
@@ -66,14 +68,17 @@ func redactor(vals map[string]string) *strings.Replacer {
 			pairs = append(pairs, vals[n], "["+n+"]")
 		}
 	}
+	for _, l := range logins {
+		pairs = append(pairs, l, "["+account.TokenVar+"]")
+	}
 	if pairs == nil {
 		return nil
 	}
 	return strings.NewReplacer(pairs...)
 }
 
-func (s *Service) hideSecrets(run string, vals map[string]string) {
-	if r := redactor(vals); r != nil {
+func (s *Service) hideSecrets(run string, vals map[string]string, logins ...string) {
+	if r := redactor(vals, logins...); r != nil {
 		s.mu.Lock()
 		s.redactors[run] = r
 		s.mu.Unlock()
